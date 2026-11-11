@@ -215,5 +215,12 @@ func TestDumpDifferentialCorpus(t *testing.T) {
 		}
 		emit("generated", doc)
 	}
+	// the fix generator: WIZ_DIFF_FORMS documents that vary the two constructs the gate now refuses (fragment variable
+	// definitions, surrogate escapes in strings) with the controls around them, so a new disagreement class shows up here.
+	nf, _ := strconv.Atoi(os.Getenv("WIZ_DIFF_FORMS"))
+	fr := rand.New(rand.NewSource(20261112))
+	for i := 0; i < nf; i++ {
+		emit("forms", genForm(fr))
+	}
 	t.Logf("dumped: %v", count)
 }

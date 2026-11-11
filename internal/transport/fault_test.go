@@ -147,10 +147,11 @@ func newCanary(t *testing.T) string {
 
 // What the runtime prints differs by kind of fault, and the test pins both shapes.
 //   - A panic on a goroutine nobody recovers prints that goroutine only (level single): at most one goroutine header.
-//   - A fatal runtime error (stack overflow, out of memory, concurrent map write) is a runtime throw.  runtime.gotraceback
-//     (runtime1.go) sets all=true and level=2 for every throw whatever SetTraceback or GOTRACEBACK say, so the dump holds EVERY
-//     goroutine, runtime goroutines included, with runtime frames.  So "at most one goroutine header" cannot hold for fatal
-//     errors, and the control cannot promise it.  The first header is still the faulting goroutine, and what the control does depend on
+//   - A runtime throw (stack overflow, out of memory) is different.  runtime.gotraceback (runtime1.go) sets all=true and
+//     level=2 for every throw of that class whatever SetTraceback or GOTRACEBACK say, so the dump holds EVERY goroutine,
+//     runtime goroutines included, with runtime frames.  (A concurrent map write is a user throw, fatal(), and prints one
+//     goroutine.)  So "at most one goroutine header" cannot hold for every fatal error, and the control cannot promise it.  The
+//     first header is still the faulting goroutine, and what the control does depend on
 //     (frames print argument words, not string contents) is asserted below: no canary byte anywhere.
 func TestUnrecoverableFaultsLeakNoTokenAndPrintTheShapeR41Accepts(t *testing.T) {
 	for _, c := range []struct {

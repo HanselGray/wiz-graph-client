@@ -148,6 +148,7 @@ func prescan(src *ast.Source) (int, error) {
 	count, depth := 0, 0
 	var runes []rune // the document as runes, built only when a block string needs its closing run measured
 	var prev lexer.Token
+	var sig, sig2 lexer.Token // the last two tokens that are not comments
 	for {
 		tok, lerr := lx.ReadToken()
 		if lerr != nil {
@@ -166,6 +167,20 @@ func prescan(src *ast.Source) (int, error) {
 		if (tok.Kind == lexer.String || tok.Kind == lexer.BlockString) && depth == 0 {
 			return 0, refuse("a string at the top level (a description) is not allowed")
 		}
+		// the review the fix: two more constructs that gqlparser accepts and graphql-core refuses.  Fragment variable definitions
+		// are an experimental syntax, `fragment F($x: Int) on Q`: a "(" straight after the fragment's name at the top level (a
+		// comment between the two does not hide it).  An unpaired surrogate escape in a string is refused as well.
+		if tok.Kind == lexer.ParenL && depth == 0 && sig.Kind == lexer.Name && sig2.Kind == lexer.Name && sig2.Value == "fragment" {
+			return 0, refuse("fragment variable definitions are not allowed")
+		}
+		if tok.Kind == lexer.String {
+			if runes == nil {
+				runes = []rune(src.Input)
+			}
+			if tok.Pos.Start >= 0 && tok.Pos.Start <= tok.Pos.End && tok.Pos.End <= len(runes) && !surrogatesPaired(runes[tok.Pos.Start:tok.Pos.End]) {
+				return 0, refuse("a string holds an unpaired surrogate escape")
+			}
+		}
 		if tok.Kind == lexer.BlockString {
 			// gqlparser closes a block string at the LAST three quotes of a run; the specification closes it at the first
 			// three and starts a new string with the rest.  A closing run longer than three is refused.
@@ -181,6 +196,9 @@ func prescan(src *ast.Source) (int, error) {
 			}
 		}
 		prev = tok
+		if tok.Kind != lexer.Comment {
+			sig2, sig = sig, tok
+		}
 		count++
 		if count > config.MaxTokens {
 			return 0, limit("more than " + strconv.Itoa(config.MaxTokens) + " tokens")
@@ -204,6 +222,78 @@ func prescan(src *ast.Source) (int, error) {
 			}
 		}
 	}
+}
+
+// hexAt returns the value of the n hex digits that start at raw[i].
+func hexAt(raw []rune, i, n int) (rune, bool) {
+	if i < 0 || i+n > len(raw) {
+		return 0, false
+	}
+	var v rune
+	for _, c := range raw[i : i+n] {
+		switch {
+		case c >= '0' && c <= '9':
+			v = v<<4 | (c - '0')
+		case c >= 'a' && c <= 'f':
+			v = v<<4 | (c - 'a' + 10)
+		case c >= 'A' && c <= 'F':
+			v = v<<4 | (c - 'A' + 10)
+		default:
+			return 0, false
+		}
+	}
+	return v, true
+}
+
+// surrogatesPaired reports whether every \uXXXX escape in the raw text of a quoted string keeps surrogates in valid pairs: a
+// high surrogate (D800 to DBFF) must be followed immediately by a \u low surrogate (DC00 to DFFF), and a low surrogate may
+// only follow a high one.  graphql-core refuses anything else; gqlparser turns it into a replacement character.  An escape
+// that is not four hex digits is not judged here (the lexer refuses it).  The braced form \u{...} is refused when its value
+// is a surrogate.
+func surrogatesPaired(raw []rune) bool {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\\' || i+1 >= len(raw) {
+			continue
+		}
+		i++ // the escaped character; this also steps over an escaped backslash
+		if raw[i] != 'u' {
+			continue
+		}
+		if i+1 < len(raw) && raw[i+1] == '{' {
+			j := i + 2
+			var v rune
+			for ; j < len(raw) && raw[j] != '}' && j-i-2 < 8; j++ {
+				d, ok := hexAt(raw, j, 1)
+				if !ok {
+					return true
+				}
+				v = v<<4 | d
+			}
+			if v >= 0xD800 && v <= 0xDFFF {
+				return false
+			}
+			i = j
+			continue
+		}
+		v, ok := hexAt(raw, i+1, 4)
+		if !ok {
+			continue
+		}
+		switch {
+		case v >= 0xD800 && v <= 0xDBFF:
+			if i+11 <= len(raw) && raw[i+5] == '\\' && raw[i+6] == 'u' {
+				if lo, ok := hexAt(raw, i+7, 4); ok && lo >= 0xDC00 && lo <= 0xDFFF {
+					i += 10
+					continue
+				}
+			}
+			return false
+		case v >= 0xDC00 && v <= 0xDFFF:
+			return false
+		}
+		i += 4
+	}
+	return true
 }
 
 func isASCII(s string) bool {

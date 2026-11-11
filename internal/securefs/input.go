@@ -50,6 +50,25 @@ func ReadInputFile(path, allowedRoot string, forbidden []string, maxBytes int64)
 			return nil, refuse("input file is in a protected directory: " + p(path))
 		}
 	}
+	//(b), settled 2026-11-12: no symlink may lead OUTSIDE the input root; a symlink that stays inside it may be followed.
+	// A final-component link is resolved here, must land inside the root and outside every protected directory, and the
+	// file that is opened is the link's target, through os.Root and with O_NOFOLLOW, so a link swapped in afterwards is refused.
+	if target, terr := filepath.EvalSymlinks(full); terr == nil && target != full {
+		if !under(target, rootResolved) {
+			return nil, refuse("input file is a symlink leading outside the allowed input directory: " + p(path))
+		}
+		for _, f := range forbidden {
+			if fr, ferr := filepath.EvalSymlinks(f); ferr == nil {
+				f = fr
+			}
+			if under(target, f) {
+				return nil, refuse("input file is a symlink into a protected directory: " + p(path))
+			}
+		}
+		if trel, rerr := filepath.Rel(rootResolved, target); rerr == nil && trel != "." {
+			rel = trel
+		}
+	}
 	root, err := os.OpenRoot(rootResolved)
 	if err != nil {
 		return nil, refuse("input root cannot be opened: " + p(allowedRoot))

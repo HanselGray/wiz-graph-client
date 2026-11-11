@@ -105,6 +105,161 @@
    "label": "a string in a variable default is fine",
    "doc": "query Q($a: String = \"d\") { a }",
    "expect": "accept"
+  },
+  {
+   "label": "the fix fragment variable definitions",
+   "doc": "fragment F($x: Int) on Q { a } { ...F }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix fragment variable definitions with a default",
+   "doc": "query { ...F } fragment F($x: Int = 1) on Q { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix fragment variable definitions after a comment",
+   "doc": "{ ...F } fragment F # c\n($x: Int) on Q { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix fragment variable definitions, empty list",
+   "doc": "{ ...F } fragment F() on Q { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix fragment variable definitions on a fragment named fragment",
+   "doc": "{ ...fragment } fragment fragment($x: Int) on Q { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix fragment variable definitions, line breaks",
+   "doc": "{ ...F }\nfragment\nF\n(\n$x: Int\n)\non Q { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix control: fragment without variable definitions",
+   "doc": "{ ...F } fragment F on Q { a }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: a field called fragment with arguments",
+   "doc": "{ fragment(a: 1) { b } }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: a directive called fragment, then a field with arguments",
+   "doc": "{ a @fragment b(x: 1) }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: operation variables",
+   "doc": "query ($x: Int) { a(x: $x) }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix lone high surrogate",
+   "doc": "{ a(x: \"\\uD800\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix lone high surrogate, last of range",
+   "doc": "{ a(x: \"\\uDBFF\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix lone low surrogate",
+   "doc": "{ a(x: \"\\uDC00\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix lone low surrogate, last of range",
+   "doc": "{ a(x: \"\\uDFFF\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix high surrogate then a plain escape",
+   "doc": "{ a(x: \"\\uD800\\u0041\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix high surrogate then text",
+   "doc": "{ a(x: \"\\uD800x\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix low surrogate before high surrogate",
+   "doc": "{ a(x: \"\\uDE00\\uD83D\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix high surrogate then another high surrogate",
+   "doc": "{ a(x: \"\\uD83D\\uD83D\\uDE00\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix surrogate in lower case",
+   "doc": "{ a(x: \"\\ud800\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix lone surrogate in a variable default",
+   "doc": "query ($x: String = \"\\uD800\") { a(x: $x) }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix lone surrogate after a valid pair",
+   "doc": "{ a(x: \"\\uD83D\\uDE00\\uD800\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix braced surrogate escape",
+   "doc": "{ a(x: \"\\u{D800}\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix control: a valid surrogate pair",
+   "doc": "{ a(x: \"\\uD83D\\uDE00\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: a valid pair in lower case",
+   "doc": "{ a(x: \"\\ud83d\\ude00\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: an escaped backslash before u is not an escape",
+   "doc": "{ a(x: \"\\\\uD800\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: a plain unicode escape",
+   "doc": "{ a(x: \"\\u0041\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: the text uD800 without a backslash",
+   "doc": "{ a(x: \"uD800\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: a block string keeps the backslash literally",
+   "doc": "{ a(x: \"\"\"\\uD800\"\"\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix control: a valid pair after non-ASCII text (rune offsets)",
+   "doc": "{ a(x: \"é😀\\uD83D\\uDE00\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the fix lone surrogate after non-ASCII text (rune offsets)",
+   "doc": "{ a(x: \"é😀\\uD83D\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "the fix lone surrogate in the second string of a document with a non-ASCII first string",
+   "doc": "{ a(x: \"日本語\", y: \"\\uDC00\") }",
+   "expect": "refuse"
   }
  ]
 }

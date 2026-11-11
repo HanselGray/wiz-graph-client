@@ -100,10 +100,11 @@ func recoversAtTop(g *ast.GoStmt) bool {
 }
 
 func TestEveryGoStatementInProductionCodeIsAllowedAndRecovers(t *testing.T) {
-	fset := token.NewFileSet()
-	files := sources(t)
-	for _, s := range files {
-		for _, p := range goStatementProblems(fset, s.path, s.ast, goStatementAllowlist) {
+	for _, s := range sources(t) {
+		if s.fset.Position(s.ast.Package).Line == 0 { // the positions in a report must come from the FileSet that parsed the file
+			t.Fatalf("%s: its FileSet does not know the file", s.path)
+		}
+		for _, p := range goStatementProblems(s.fset, s.path, s.ast, goStatementAllowlist) {
 			t.Errorf("the control: %s", p)
 		}
 	}

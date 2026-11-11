@@ -32,7 +32,7 @@ published = {u["digests"]["sha256"] for u in data["urls"] if not u.get("yanked")
 if not pinned <= published:
     sys.exit("PyPI does not publish the pinned hash(es) for %s %s: %s" % (name, ver, sorted(pinned - published)))
 # graphql-core 3.2.13 declares only `typing-extensions; python_version < "3.10"`, which does not apply on Python >= 3.10
-# (the release requires >= 3.10).  Any other declared dependency is added, hash-pinned, to the requirements file first.
+# (the release itself declares >= 3.7; this script requires 3.10 so that --no-deps loses nothing).  Any other declared dependency is added, hash-pinned, to the requirements file first.
 deps = [d for d in (data["info"].get("requires_dist") or []) if 'python_version < "3.10"' not in d]
 if deps or sys.version_info < (3, 10):
     sys.exit("%s %s needs dependencies or a newer Python (%s); add them, hash-pinned, to the requirements file" % (name, ver, deps))

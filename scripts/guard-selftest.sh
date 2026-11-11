@@ -54,6 +54,17 @@ expect_refused "env: GOSUMDB=off"              ""  GOSUMDB=off
 expect_refused "env: GOFLAGS=-insecure"        ""  GOFLAGS=-insecure
 expect_refused "env: GOFLAGS=-mod=mod -x"      ""  GOFLAGS='-x -mod=mod'
 expect_refused "env: GOTOOLCHAIN=local"        ""  GOTOOLCHAIN=local
+expect_refused "GOENV: GONOPROXY=*"            $'GONOPROXY=*\n'
+expect_refused "env: GONOPROXY=*"              ""  GONOPROXY='*'
+expect_refused "GOENV: GONOPROXY=example.com"  $'GONOPROXY=example.com\n'
+expect_ok      "GOENV: GONOPROXY=own path"     $'GONOPROXY=git.example.com/*\n' "guard ok:"
+# `go env` itself fails: the message must say so and must not report empty settings as if they were values
+out="$(run_guard "" GOTOOLCHAIN=bogus)"
+if ! grep -q 'go env. failed' <<<"$out" || grep -q "GOSUMDB is ''" <<<"$out"; then
+  echo "FAIL the failed-go-env message is wrong: $out"; fails=$((fails + 1))
+else
+  echo "ok   message when go env fails"
+fi
 # GOPROXY is pinned, not inherited: a hostile value in the environment or the GOENV file never reaches the build
 expect_ok      "GOENV GOPROXY=direct is overridden by the pin"   $'GOPROXY=direct\n' "GOPROXY=https://proxy.golang.org"
 expect_ok      "env GOPROXY=mirror is overridden by the pin"      ""  "GOPROXY=https://proxy.golang.org" GOPROXY=https://mirror.example.com/api/go/go

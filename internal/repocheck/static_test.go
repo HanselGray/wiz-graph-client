@@ -154,8 +154,9 @@ func TestR5CompiledDependencySetOfTheBinary(t *testing.T) {
 
 // ---- AST rules: the controlg, the control --------------------------------------------------------------------------------------------
 type srcFile struct {
-	path string // repository-relative, slash form
-	pkg  string // directory
+	fset *token.FileSet // the set that parsed ast, for positions
+	path string         // repository-relative, slash form
+	pkg  string         // directory
 	ast  *ast.File
 	raw  string
 }
@@ -179,7 +180,7 @@ func sources(t *testing.T) []srcFile {
 			if perr != nil {
 				t.Fatal(perr)
 			}
-			out = append(out, srcFile{rel, filepath.ToSlash(filepath.Dir(rel)), f, string(raw)})
+			out = append(out, srcFile{fset, rel, filepath.ToSlash(filepath.Dir(rel)), f, string(raw)})
 			return nil
 		})
 	}

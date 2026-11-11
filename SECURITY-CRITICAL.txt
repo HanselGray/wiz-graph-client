@@ -47,10 +47,31 @@ internal/gate/oracle_test.go
 internal/gate/fuzz_test.go
 internal/gate/old_test.go
 internal/gate/diffdump_test.go
+internal/gate/diffforms_test.go
 internal/repocheck/
 tools/repocheck/
 internal/config/traceback_test.go
 internal/transport/fault_test.go
+
+# Tests that prove RT2, RT4, the control on the code above (the review re-review, the fix gap): the canary suite and
+# hardening tests of the binary, the network sink and transport tests, the escaped-envelope cap test, the input-file tests,
+# and the fake endpoint they all run against
+cmd/wiz/main_test.go
+cmd/wiz/inproc_test.go
+cmd/wiz/caller_test.go
+internal/netio/netio_test.go
+internal/transport/transport_test.go
+internal/transport/ratelimit_test.go
+internal/bridge/bridge_test.go
+internal/bridge/escaped_test.go
+internal/securefs/securefs_test.go
+internal/securefs/extra_test.go
+internal/securefs/fstat_test.go
+internal/securefs/input_symlink_test.go
+internal/securefs/input_symlink_protected_test.go
+internal/auth/auth_test.go
+internal/config/config_test.go
+internal/testutil/
 
 # The Python bridge and the old shim and their tests
 python/embed.go
