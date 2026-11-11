@@ -48,6 +48,7 @@ internal/gate/fuzz_test.go
 internal/gate/old_test.go
 internal/gate/diffdump_test.go
 internal/gate/diffforms_test.go
+internal/gate/surrogate_test.go
 internal/repocheck/
 tools/repocheck/
 internal/config/traceback_test.go
@@ -69,6 +70,7 @@ internal/securefs/extra_test.go
 internal/securefs/fstat_test.go
 internal/securefs/input_symlink_test.go
 internal/securefs/input_symlink_protected_test.go
+internal/securefs/input_root_race_test.go
 internal/auth/auth_test.go
 internal/config/config_test.go
 internal/testutil/

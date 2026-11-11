@@ -6,6 +6,14 @@ import (
 )
 
 // Generator for the the fix forms (the control differential).  Used by TestDumpDifferentialCorpus when WIZ_DIFF_FORMS is set.
+//
+// The escape pool is built from a backslash constant and hex strings, never from literal backslash-u sequences in the source:
+// an editor or tool that "helpfully" decodes a literal escape would silently turn the valid pairs into plain characters and
+// weaken the generator.  TestFormsPoolKeepsItsEscapes pins that.
+
+const bs = `\`
+
+func esc(hex string) string { return bs + "u" + hex }
 
 var (
 	formWS    = []string{" ", "\n", " # c\n", ",", "\t", "\r\n", " , ", "#x\n", "\n\n"}
@@ -13,11 +21,14 @@ var (
 	formVars  = []string{"$x: Int", "", "$x: Int = 1", "$x: [Int!]! @d", "$x", "$a: A, $b: B", "$x: Int = $y"}
 	// escape pool: boundaries of the surrogate ranges, valid and invalid forms
 	escapes = []string{
-		`퟿`, `\uD800`, `\uDBFF`, `\uDC00`, `\uDFFF`, ``, `A`, `\ud83d`, `\ude00`, `\uD83D`, `\uDE00`, `￿`,
-		`\u0000`, `\u00zz`, `\uD8`, `\u`, `𐀀`, `😀`, `\uDE00\uD83D`, `\uD800\uD800`, `􏿿`,
-		`\u{D800}`, `\u{1F600}`, `\u{0041}`, `\u{DFFF}`, `\u{110000}`, `\u{}`, `\u{`, `\\uD800`, `\\`, `\"`, `\n`, `\/`, `\x`,
+		esc("D7FF"), esc("D800"), esc("DBFF"), esc("DC00"), esc("DFFF"), esc("E000"), esc("0041"), esc("d83d"), esc("de00"),
+		esc("D83D"), esc("DE00"), esc("FFFF"), esc("0000"), esc("00zz"), esc("D8"), bs + "u",
+		esc("D800") + esc("DC00"), esc("D83D") + esc("DE00"), esc("DE00") + esc("D83D"), esc("D800") + esc("D800"),
+		esc("DBFF") + esc("DFFF"), esc("d83d") + esc("de00"),
+		bs + "u{D800}", bs + "u{1F600}", bs + "u{0041}", bs + "u{DFFF}", bs + "u{110000}", bs + "u{}", bs + "u{",
+		bs + bs + "uD800", bs + bs, bs + `"`, bs + "n", bs + "/", bs + "x",
 	}
-	formText = []string{"", "a", " ", "é", "😀", " ", "\\"}
+	formText = []string{"", "a", " ", "é", "😀", " ", bs}
 )
 
 func formString(r *rand.Rand) string {

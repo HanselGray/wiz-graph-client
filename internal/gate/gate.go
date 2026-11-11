@@ -177,7 +177,7 @@ func prescan(src *ast.Source) (int, error) {
 			if runes == nil {
 				runes = []rune(src.Input)
 			}
-			if tok.Pos.Start >= 0 && tok.Pos.Start <= tok.Pos.End && tok.Pos.End <= len(runes) && !surrogatesPaired(runes[tok.Pos.Start:tok.Pos.End]) {
+			if !stringEscapesAreSafe(runes, tok.Pos.Start, tok.Pos.End) {
 				return 0, refuse("a string holds an unpaired surrogate escape")
 			}
 		}
@@ -243,6 +243,16 @@ func hexAt(raw []rune, i, n int) (rune, bool) {
 		}
 	}
 	return v, true
+}
+
+// stringEscapesAreSafe judges the String token that spans runes[start:end].  A span that is not inside the document is
+// refused rather than skipped: it cannot happen with the pinned gqlparser, and if it ever does the gate must not wave the token
+// through unchecked.
+func stringEscapesAreSafe(runes []rune, start, end int) bool {
+	if start < 0 || start > end || end > len(runes) {
+		return false
+	}
+	return surrogatesPaired(runes[start:end])
 }
 
 // surrogatesPaired reports whether every \uXXXX escape in the raw text of a quoted string keeps surrogates in valid pairs: a
