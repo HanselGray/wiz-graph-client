@@ -13,7 +13,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/HanselGray/wiz-graph-ql-client/internal/repocheck"
 )
@@ -34,8 +33,8 @@ func main() {
 	r := root()
 	switch os.Args[1] {
 	case "modules":
-		mod, err1 := os.ReadFile(filepath.Join(r, "go.mod"))
-		sum, err2 := os.ReadFile(filepath.Join(r, "go.sum"))
+		mod, err1 := repocheck.ReadRepoFile(r, "go.mod")
+		sum, err2 := repocheck.ReadRepoFile(r, "go.sum")
 		if err1 != nil || err2 != nil {
 			fmt.Fprintln(os.Stderr, "cannot read go.mod or go.sum")
 			os.Exit(2)

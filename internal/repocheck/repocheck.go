@@ -230,6 +230,17 @@ func ToolchainOK(v string) bool {
 // the hash over the security-critical files
 // ---------------------------------------------------------------------------------------------------------------
 
+// ReadRepoFile reads a repository-relative file through an os.Root opened on the repository, so a listed path or a
+// symlink inside the repository cannot lead a read outside it.
+func ReadRepoFile(root, rel string) ([]byte, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return r.ReadFile(filepath.ToSlash(rel))
+}
+
 // ListFile is the repository-relative name of the list.
 const ListFile = "SECURITY-CRITICAL.txt"
 
@@ -239,7 +250,7 @@ const ApprovedFile = "security/hash-record.txt"
 
 // ReadList returns the listed paths, sorted.  '#' starts a comment; blank lines are ignored.
 func ReadList(root string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(root, ListFile))
+	data, err := ReadRepoFile(root, ListFile)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +285,7 @@ func Hash(root string) (string, []string, error) {
 	}
 	var buf bytes.Buffer
 	for _, f := range files {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(f)))
+		data, err := ReadRepoFile(root, f)
 		if err != nil {
 			return "", nil, fmt.Errorf("%s: %w", f, err)
 		}
@@ -329,7 +340,7 @@ func Unlisted(root string) ([]string, error) {
 // ReadApproved returns the approved hash, or found=false when the file does not exist yet (the phase has not been
 // approved).  A malformed file is an error.
 func ReadApproved(root string) (hash string, found bool, err error) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ApprovedFile)))
+	data, err := ReadRepoFile(root, ApprovedFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}

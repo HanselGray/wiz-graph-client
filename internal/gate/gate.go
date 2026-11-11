@@ -146,6 +146,8 @@ func Check(doc string, operationName *string) (res Result, err error) {
 func prescan(src *ast.Source) (int, error) {
 	lx := lexer.New(src)
 	count, depth := 0, 0
+	var runes []rune // the document as runes, built only when a block string needs its closing run measured
+	var prev lexer.Token
 	for {
 		tok, lerr := lx.ReadToken()
 		if lerr != nil {
@@ -154,6 +156,31 @@ func prescan(src *ast.Source) (int, error) {
 		if tok.Kind == lexer.EOF {
 			return count, nil
 		}
+		// Places where gqlparser is more lenient than the GraphQL specification and graphql-js, found by the differential
+		// run against the the baseline gate.  A document that relies on any of them is refused: the lenient reading
+		// is a place where the server's lexer could see different tokens than ours.
+		if (prev.Kind == lexer.Int || prev.Kind == lexer.Float) && prev.Pos.End == tok.Pos.Start &&
+			(tok.Kind == lexer.Name || tok.Kind == lexer.Int || tok.Kind == lexer.Float) {
+			return 0, refuse("a number is immediately followed by a name or number")
+		}
+		if (tok.Kind == lexer.String || tok.Kind == lexer.BlockString) && depth == 0 {
+			return 0, refuse("a string at the top level (a description) is not allowed")
+		}
+		if tok.Kind == lexer.BlockString {
+			// gqlparser closes a block string at the LAST three quotes of a run; the specification closes it at the first
+			// three and starts a new string with the rest.  A closing run longer than three is refused.
+			if runes == nil {
+				runes = []rune(src.Input)
+			}
+			closeAt, run := tok.Pos.End-3, 0
+			for i := closeAt; i >= 0 && i < len(runes) && runes[i] == '"'; i++ {
+				run++
+			}
+			if run > 3 {
+				return 0, refuse("a block string is closed by a run of more than three quotes")
+			}
+		}
+		prev = tok
 		count++
 		if count > config.MaxTokens {
 			return 0, limit("more than " + strconv.Itoa(config.MaxTokens) + " tokens")

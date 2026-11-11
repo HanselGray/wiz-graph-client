@@ -52,7 +52,6 @@ type Fake struct {
 
 	tlsLn   net.Listener
 	proxyLn net.Listener
-	other   *tls.Config // routing "untrusted.app.wiz.io" to a server with a CA nobody trusts
 	otherLn net.Listener
 	dir     string
 	caFile  string

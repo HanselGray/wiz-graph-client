@@ -31,7 +31,7 @@ func goTool() string {
 	if p, err := exec.LookPath("go"); err == nil {
 		return p
 	}
-	return filepath.Join(runtime.GOROOT(), "bin", "go")
+	return "go"
 }
 
 // buildWiz builds the binary the way the Makefile does: CGO off, trimpath, readonly modules.

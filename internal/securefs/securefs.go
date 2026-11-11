@@ -67,6 +67,9 @@ type Dir struct {
 }
 
 func openDirNoFollow(path string) (*os.File, error) {
+	// #nosec G304 -- fp-check: the path is the private directory this function exists to verify.  It is opened with
+	// O_NOFOLLOW|O_DIRECTORY and then checked with fstat (owner, mode) by the caller before any file is opened through
+	// an os.Root on it; refusing is the failure mode.  There is no fixed root to scope it to: the directory IS the root.
 	return os.OpenFile(path, os.O_RDONLY|oNofollow|oDirectory|oCloexec, 0)
 }
 

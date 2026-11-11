@@ -3,10 +3,8 @@ package gate
 import (
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
@@ -430,9 +428,22 @@ func TestRefusalCodes(t *testing.T) {
 	}
 }
 
-func TestLimitBoundariesForUTF8Validity(t *testing.T) {
-	if !utf8.ValidString("é") {
-		t.Fatal("sanity")
+// Go-only rows: where gqlparser is more lenient than the specification and graphql-js (found by the differential run), the
+// Go gate refuses.  Each accept row is the nearest legitimate neighbour, so the refusals do not reach real queries.
+func TestGoHardeningCases(t *testing.T) {
+	var f struct {
+		Cases []struct{ Label, Doc, Expect string }
 	}
-	_ = strconv.Itoa
+	if err := json.Unmarshal(testutil.ReadTestdata(t, "gate/go-cases.json"), &f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Cases) < 15 {
+		t.Fatal("table too small")
+	}
+	for _, c := range f.Cases {
+		_, err := Check(c.Doc, nil)
+		if (err == nil) != (c.Expect == "accept") {
+			t.Errorf("%s: %q: %v", c.Label, c.Doc, err)
+		}
+	}
 }

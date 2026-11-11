@@ -1,0 +1,110 @@
+{
+ "description": "Go-only gate cases: places where gqlparser v2.5.64 is more lenient than the GraphQL specification or graphql-js, found by the differential run. The Go gate refuses them (safe direction). Not in the Python corpus.",
+ "cases": [
+  {
+   "label": "number then name",
+   "doc": "query { a(x: [1, 2true]) }",
+   "expect": "refuse"
+  },
+  {
+   "label": "number then name, integer",
+   "doc": "query { a(x: 1true) }",
+   "expect": "refuse"
+  },
+  {
+   "label": "float then name",
+   "doc": "query { a(x: 1.5e3true) }",
+   "expect": "refuse"
+  },
+  {
+   "label": "number then number-looking name",
+   "doc": "query { a(x: [1 2]) }",
+   "expect": "accept"
+  },
+  {
+   "label": "number space name",
+   "doc": "query { a(x: [1 true]) }",
+   "expect": "accept"
+  },
+  {
+   "label": "number comma name",
+   "doc": "query { a(x: [1,true]) }",
+   "expect": "accept"
+  },
+  {
+   "label": "plain float",
+   "doc": "query { a(x: 1.5) }",
+   "expect": "accept"
+  },
+  {
+   "label": "description before a query",
+   "doc": "\"desc\" query { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "block description before a query",
+   "doc": "\"\"\"d\"\"\" query { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "empty description before shorthand",
+   "doc": "\"\" { a }",
+   "expect": "refuse"
+  },
+  {
+   "label": "string after the query",
+   "doc": "query { a } \"x\"",
+   "expect": "refuse"
+  },
+  {
+   "label": "block string after a fragment",
+   "doc": "fragment F on T { a } \"\"\"x\"\"\" query { ...F }",
+   "expect": "refuse"
+  },
+  {
+   "label": "block string closed by exactly three quotes",
+   "doc": "query { a(x: \"\"\"k\"\"\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "empty block string",
+   "doc": "query { a(x: \"\"\"\"\"\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "block string closed by four quotes",
+   "doc": "query { a(x: \"\"\"k\"\"\"\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "block string closed by five quotes",
+   "doc": "query { a(x: \"\"\"k\"\"\"\"\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "seven quotes: an empty block string plus a stray quote",
+   "doc": "query { a(x: \"\"\"\"\"\"\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "escaped triple quote then a normal close",
+   "doc": "query { a(x: \"\"\"\\\"\"\"\"\"\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "the differential sample: escaped quotes and a four-quote close",
+   "doc": "query { a(x: \"\"\"x \\\"\"\" mutation { b } \"s\"\"\"\") }",
+   "expect": "refuse"
+  },
+  {
+   "label": "strings inside a selection set are values and stay fine",
+   "doc": "query { a(x: \"s\", y: \"\"\"b\"\"\") }",
+   "expect": "accept"
+  },
+  {
+   "label": "a string in a variable default is fine",
+   "doc": "query Q($a: String = \"d\") { a }",
+   "expect": "accept"
+  }
+ ]
+}

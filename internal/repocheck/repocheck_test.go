@@ -254,9 +254,9 @@ func TestToolchainMinimum(t *testing.T) {
 
 func goList(t *testing.T, args ...string) string {
 	t.Helper()
-	goBin := filepath.Join(runtime.GOROOT(), "bin", "go")
-	if _, err := os.Stat(goBin); err != nil {
-		goBin = "go"
+	goBin, err := exec.LookPath("go") // the go command on PATH selects the toolchain named in go.mod (GOTOOLCHAIN=auto)
+	if err != nil {
+		t.Skip("no go command on PATH")
 	}
 	cmd := exec.Command(goBin, append([]string{"list"}, args...)...)
 	cmd.Dir = root()
