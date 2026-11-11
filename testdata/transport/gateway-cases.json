@@ -1,0 +1,134 @@
+{
+ "source": "a sibling directory::test_gateway_detection_fixtures (abcdef0)",
+ "cases": [
+  {
+   "name": "html 401",
+   "status": 401,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html>",
+   "gateway": true
+  },
+  {
+   "name": "html 403 proxy",
+   "status": 403,
+   "headers": {
+    "Content-Type": "text/html; charset=utf-8"
+   },
+   "body": "",
+   "gateway": true
+  },
+  {
+   "name": "html 407 proxy auth",
+   "status": 407,
+   "headers": {
+    "Content-Type": "text/html",
+    "Proxy-Authenticate": "Basic"
+   },
+   "body": "",
+   "gateway": true
+  },
+  {
+   "name": "no content-type 401",
+   "status": 401,
+   "headers": {},
+   "body": "",
+   "gateway": true
+  },
+  {
+   "name": "NTLM challenge on a JSON content type",
+   "status": 401,
+   "headers": {
+    "Content-Type": "application/json",
+    "WWW-Authenticate": "NTLM"
+   },
+   "body": "",
+   "gateway": true
+  },
+  {
+   "name": "Web Gateway basic challenge",
+   "status": 401,
+   "headers": {
+    "Content-Type": "application/json",
+    "WWW-Authenticate": "Basic realm=\"Web Gateway\""
+   },
+   "body": "",
+   "gateway": true
+  },
+  {
+   "name": "wiz JSON 401 is Wiz",
+   "status": 401,
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "body": "{\"error\":\"x\"}",
+   "gateway": false
+  },
+  {
+   "name": "wiz JSON 403 is Wiz",
+   "status": 403,
+   "headers": {
+    "Content-Type": "application/json; charset=utf-8"
+   },
+   "body": "",
+   "gateway": false
+  },
+  {
+   "name": "wiz-session-id cookie exception (text/plain Unauthorized)",
+   "status": 401,
+   "headers": {
+    "Content-Type": "text/plain",
+    "Set-Cookie": "wiz-session-id=abc; Path=/"
+   },
+   "body": "Unauthorized",
+   "gateway": false
+  },
+  {
+   "name": "cookie exception wins over NTLM header",
+   "status": 401,
+   "headers": {
+    "Set-Cookie": "wiz-session-id=1",
+    "WWW-Authenticate": "NTLM"
+   },
+   "body": "",
+   "gateway": false
+  },
+  {
+   "name": "200 html is never a gateway block",
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "",
+   "gateway": false
+  },
+  {
+   "name": "500 html is not auth",
+   "status": 500,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "",
+   "gateway": false
+  },
+  {
+   "name": "404",
+   "status": 404,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "",
+   "gateway": false
+  },
+  {
+   "name": "429",
+   "status": 429,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "",
+   "gateway": false
+  }
+ ]
+}

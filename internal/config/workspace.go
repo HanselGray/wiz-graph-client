@@ -1,0 +1,116 @@
+package config
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-ql-client/internal/securefs"
+	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
+)
+
+// Workspace root.  `wiz init --workspace <absolute path>` writes workspace_root once into config.json in
+// the state directory (~/.wiz unless WIZ_TOKEN_CACHE moves it), under the control file rules.  Every run reads it.  It is
+// not overridable per run from the CLI or the environment.
+const (
+	configFile         = "config.json"
+	maxConfigBytes     = 64 * 1024
+	workspaceConfigVer = 1
+)
+
+type workspaceFile struct {
+	Version       int    `json:"version"`
+	WorkspaceRoot string `json:"workspace_root"`
+}
+
+// WorkspaceConfigPath is the config.json location.
+func WorkspaceConfigPath() (string, error) {
+	dir, err := StateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, configFile), nil
+}
+
+// ResolveWorkspace validates root: absolute, an existing directory, symlinks resolved, not the filesystem root and
+// not inside the state directory (tokens and locks live there).  It returns the resolved path.
+func ResolveWorkspace(root string) (string, error) {
+	if root == "" || !filepath.IsAbs(root) {
+		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root must be an absolute path: "+sanitize.String(root, 120))
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root cannot be resolved: "+sanitize.String(root, 120))
+	}
+	resolved = filepath.Clean(resolved)
+	fi, err := os.Stat(resolved)
+	if err != nil || !fi.IsDir() {
+		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root is not a directory: "+sanitize.String(root, 120))
+	}
+	if resolved == string(filepath.Separator) {
+		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root must not be the filesystem root")
+	}
+	state, err := StateDir()
+	if err != nil {
+		return "", err
+	}
+	if st, serr := filepath.EvalSymlinks(state); serr == nil {
+		state = st
+	}
+	if within(resolved, state) || within(state, resolved) {
+		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root must not contain or sit inside the token directory")
+	}
+	return resolved, nil
+}
+
+// within reports whether path is dir or below it.
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// SaveWorkspace validates root and writes it to config.json.  It returns the resolved root.
+func SaveWorkspace(root string) (string, error) {
+	resolved, err := ResolveWorkspace(root)
+	if err != nil {
+		return "", err
+	}
+	path, err := WorkspaceConfigPath()
+	if err != nil {
+		return "", err
+	}
+	data, err := json.MarshalIndent(workspaceFile{Version: workspaceConfigVer, WorkspaceRoot: resolved}, "", "  ")
+	if err != nil {
+		return "", wizerr.New(wizerr.Internal, "cannot encode the workspace config")
+	}
+	if err := securefs.WritePrivateFile(path, append(data, '\n'), "workspace config"); err != nil {
+		return "", err
+	}
+	return resolved, nil
+}
+
+// LoadWorkspace reads and re-validates the configured workspace root.
+func LoadWorkspace() (string, error) {
+	path, err := WorkspaceConfigPath()
+	if err != nil {
+		return "", err
+	}
+	data, found, err := securefs.ReadPrivateFile(path, maxConfigBytes, "workspace config")
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", wizerr.New(wizerr.ConfigInvalid, "no workspace is configured; run: wiz init --workspace <absolute path>")
+	}
+	if err := strictjson.Validate(data, 4); err != nil {
+		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not valid JSON; run: wiz init --workspace <absolute path>")
+	}
+	var wf workspaceFile
+	if err := json.Unmarshal(data, &wf); err != nil || wf.Version != workspaceConfigVer {
+		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz init --workspace <absolute path>")
+	}
+	return ResolveWorkspace(wf.WorkspaceRoot)
+}

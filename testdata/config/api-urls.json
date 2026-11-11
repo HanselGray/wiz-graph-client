@@ -1,0 +1,74 @@
+{
+ "source": "a sibling directory (abcdef0)",
+ "valid": [
+  {
+   "raw": "https://api.us17.app.wiz.io/graphql",
+   "normalized": "https://api.us17.app.wiz.io/graphql"
+  },
+  {
+   "raw": "https://API.US17.app.wiz.io/graphql",
+   "normalized": "https://api.us17.app.wiz.io/graphql"
+  },
+  {
+   "raw": "HTTPS://api.us17.app.wiz.io:443/graphql",
+   "normalized": "https://api.us17.app.wiz.io/graphql"
+  },
+  {
+   "raw": "https://api.eu1.app.wiz.io/graphql",
+   "normalized": "https://api.eu1.app.wiz.io/graphql"
+  },
+  {
+   "raw": "https://app.wiz.io/graphql",
+   "normalized": "https://app.wiz.io/graphql"
+  }
+ ],
+ "invalid": [
+  "http://api.us1.app.wiz.io/graphql",
+  "https://api.us1.app.wiz.io.evil.com/graphql",
+  "https://evil.com/api.us1.app.wiz.io",
+  "https://evil.com/graphql?h=api.us1.app.wiz.io",
+  "https://api.us1.app.wiz.io@evil.com/graphql",
+  "https://user:pw@api.us1.app.wiz.io/graphql",
+  "https://evilapp.wiz.io/graphql",
+  "https://xapp.wiz.io/graphql",
+  "https://app.wiz.io.evil.com/graphql",
+  "https://1.2.3.4/graphql",
+  "https://[::1]/graphql",
+  "https://127.0.0.1/graphql",
+  "https://api.us1.app.wiz.io:8443/graphql",
+  "https://api.us1.app.wiz.io:/graphql",
+  "https://api.us1.app.wiz.io:0443/graphql",
+  "https://xn--pi-6ka.app.wiz.io\u2024evil.com/graphql",
+  "https://api.us1.app.wiz.io\u3002evil.com/graphql",
+  "https://\u0430pi.us1.app.wiz.io/graphql",
+  "https://api.us1.app.w\u0131z.io/graphql",
+  "https://localhost/graphql",
+  "https://localhost:443/graphql",
+  "https://api.us1.app.wiz.io./graphql",
+  "https://api.us1.app.wiz.io\\@evil.com/graphql",
+  "https://api.us1.app.wiz.io%2eevil.com/graphql",
+  "https://api.us1.app.wiz.io/graphql/",
+  "https://api.us1.app.wiz.io/graphql?x=1",
+  "https://api.us1.app.wiz.io/graphql#frag",
+  "https://api.us1.app.wiz.io/other",
+  "https://api.us1.app.wiz.io/GRAPHQL",
+  "https://api.us1.app.wiz.io",
+  "https://api.us1.app.wiz.io/graphql\n",
+  "https://api.us1.app.wiz.io/graphql ",
+  " https://api.us1.app.wiz.io/graphql",
+  "https://api.us1.app.wiz.io/graphql\r\nHost: evil.com",
+  "https://-bad.app.wiz.io/graphql",
+  "https://a..app.wiz.io/graphql",
+  "ftp://api.us1.app.wiz.io/graphql",
+  "//api.us1.app.wiz.io/graphql",
+  "api.us1.app.wiz.io/graphql",
+  "https:///graphql",
+  "",
+  "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.app.wiz.io/graphql",
+  "https://api.us1.app.wiz.io/graphql/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x/x"
+ ],
+ "invalid_non_string": [
+  "None",
+  "123"
+ ]
+}

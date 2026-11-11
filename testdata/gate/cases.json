@@ -1,0 +1,794 @@
+{
+ "source": "a sibling directory (the baseline, abcdef0)",
+ "cases": [
+  {
+   "item": "a",
+   "label": "mutation word inside a string argument",
+   "expect": "accept",
+   "doc": "query { a(x: \"mutation { b }\") }"
+  },
+  {
+   "item": "a",
+   "label": "mutation word inside a comment",
+   "expect": "accept",
+   "doc": "# mutation { b }\nquery { a }"
+  },
+  {
+   "item": "a",
+   "label": "mutation word inside a block string",
+   "expect": "accept",
+   "doc": "query { a(x: \"\"\"mutation { b }\"\"\") }"
+  },
+  {
+   "item": "a",
+   "label": "closing brace inside a block string does not end the body",
+   "expect": "accept",
+   "doc": "query { a(x: \"\"\"} mutation {\"\"\") }"
+  },
+  {
+   "item": "a",
+   "label": "escaped triple quote inside a block string",
+   "expect": "accept",
+   "doc": "query { a(x: \"\"\"x \\\"\"\" mutation { b } \"\"\") }"
+  },
+  {
+   "item": "a",
+   "label": "escaped triple quote then real close",
+   "expect": "accept",
+   "doc": "query { a(x: \"\"\"a\\\"\"\"b\"\"\") }"
+  },
+  {
+   "item": "a",
+   "label": "double backslash before triple quote still escapes (graphql-js reading)",
+   "expect": "accept",
+   "doc": "query { a(x: \"\"\"\\\\\"\"\" } mutation { c } \"\"\") }"
+  },
+  {
+   "item": "a",
+   "label": "comment hides a closing brace",
+   "expect": "accept",
+   "doc": "query { a # }\n}"
+  },
+  {
+   "item": "a",
+   "label": "comment at end of document without newline",
+   "expect": "accept",
+   "doc": "query { a } # mutation { b }"
+  },
+  {
+   "item": "a",
+   "label": "comment ended by CR only",
+   "expect": "accept",
+   "doc": "# c\rquery { a }"
+  },
+  {
+   "item": "a",
+   "label": "string containing escaped quote and brace",
+   "expect": "accept",
+   "doc": "query { a(x: \"\\\" } mutation { b\") }"
+  },
+  {
+   "item": "a",
+   "label": "string with unicode escape",
+   "expect": "accept",
+   "doc": "query { a(x: \"\\u006dutation\") }"
+  },
+  {
+   "item": "a",
+   "label": "string with braced unicode escape",
+   "expect": "accept",
+   "doc": "query { a(x: \"\\u{6d}utation\") }"
+  },
+  {
+   "item": "a",
+   "label": "unterminated string",
+   "expect": "refuse",
+   "doc": "query { a(x: \"oops) }"
+  },
+  {
+   "item": "a",
+   "label": "string broken by raw newline",
+   "expect": "refuse",
+   "doc": "query { a(x: \"line1\nline2\") }"
+  },
+  {
+   "item": "a",
+   "label": "unterminated block string",
+   "expect": "refuse",
+   "doc": "query { a(x: \"\"\"open) }"
+  },
+  {
+   "item": "a",
+   "label": "invalid string escape",
+   "expect": "refuse",
+   "doc": "query { a(x: \"\\q\") }"
+  },
+  {
+   "item": "a",
+   "label": "short unicode escape",
+   "expect": "refuse",
+   "doc": "query { a(x: \"\\u12\") }"
+  },
+  {
+   "item": "a",
+   "label": "block string closed by the escaped quotes only",
+   "expect": "refuse",
+   "doc": "query { a(x: \"\"\"x\\\"\"\") }"
+  },
+  {
+   "item": "a",
+   "label": "mutation after a comment-only first line",
+   "expect": "refuse",
+   "doc": "# hello\nmutation { a }"
+  },
+  {
+   "item": "a",
+   "label": "empty string argument",
+   "expect": "accept",
+   "doc": "query { a(x: \"\") }"
+  },
+  {
+   "item": "a",
+   "label": "empty block string argument",
+   "expect": "accept",
+   "doc": "query { a(x: \"\"\"\"\"\") }"
+  },
+  {
+   "item": "b",
+   "label": "leading BOM",
+   "expect": "accept",
+   "doc": "\ufeffquery { a }"
+  },
+  {
+   "item": "b",
+   "label": "BOM between tokens",
+   "expect": "accept",
+   "doc": "query\ufeff{ a }"
+  },
+  {
+   "item": "b",
+   "label": "BOM splits a keyword into two names, so it is not a definition keyword",
+   "expect": "refuse",
+   "doc": "qu\ufeffery { a }"
+  },
+  {
+   "item": "b",
+   "label": "BOM splits mutation, still not a query",
+   "expect": "refuse",
+   "doc": "mu\ufefftation { a }"
+  },
+  {
+   "item": "b",
+   "label": "commas between selections",
+   "expect": "accept",
+   "doc": "query { a, b,, c }"
+  },
+  {
+   "item": "b",
+   "label": "comma right after keyword",
+   "expect": "accept",
+   "doc": "query,{ a }"
+  },
+  {
+   "item": "b",
+   "label": "commas around fragment definition",
+   "expect": "accept",
+   "doc": "query { ...F }, fragment F on T { a },"
+  },
+  {
+   "item": "b",
+   "label": "BOM inside a string is string content",
+   "expect": "accept",
+   "doc": "query { a(x: \"\ufeffmutation\") }"
+  },
+  {
+   "item": "b",
+   "label": "BOM in front of mutation",
+   "expect": "refuse",
+   "doc": "\ufeffmutation { a }"
+  },
+  {
+   "item": "c",
+   "label": "non-ASCII letter in a name",
+   "expect": "refuse",
+   "doc": "query { caf\u00e9 }"
+  },
+  {
+   "item": "c",
+   "label": "non-breaking space as whitespace",
+   "expect": "refuse",
+   "doc": "query\u00a0{ a }"
+  },
+  {
+   "item": "c",
+   "label": "NUL byte at the end",
+   "expect": "refuse",
+   "doc": "query { a }\u0000"
+  },
+  {
+   "item": "c",
+   "label": "NUL byte inside a string",
+   "expect": "refuse",
+   "doc": "query { a(x: \"a\u0000b\") }"
+  },
+  {
+   "item": "c",
+   "label": "NUL byte inside a comment",
+   "expect": "refuse",
+   "doc": "# a\u0000b\nquery { a }"
+  },
+  {
+   "item": "c",
+   "label": "ESC control character in a comment",
+   "expect": "refuse",
+   "doc": "# \u001b[31m\nquery { a }"
+  },
+  {
+   "item": "c",
+   "label": "vertical tab",
+   "expect": "refuse",
+   "doc": "query\u000b{ a }"
+  },
+  {
+   "item": "c",
+   "label": "form feed",
+   "expect": "refuse",
+   "doc": "query\f{ a }"
+  },
+  {
+   "item": "c",
+   "label": "DEL character",
+   "expect": "refuse",
+   "doc": "query { a }\u007f"
+  },
+  {
+   "item": "c",
+   "label": "C1 control inside a string",
+   "expect": "refuse",
+   "doc": "query { a(x: \"\u0085\") }"
+  },
+  {
+   "item": "c",
+   "label": "tab and LF and CR are fine",
+   "expect": "accept",
+   "doc": "query\t{\n a\r\n}"
+  },
+  {
+   "item": "c",
+   "label": "non-ASCII inside a string is fine",
+   "expect": "accept",
+   "doc": "query { a(x: \"ti\u1ebfng Vi\u1ec7t \u00e9\") }"
+  },
+  {
+   "item": "c",
+   "label": "non-ASCII inside a comment is fine",
+   "expect": "accept",
+   "doc": "# ti\u1ebfng Vi\u1ec7t\nquery { a }",
+   "go_expect": "refuse",
+   "note": "design 3.2 stage 2: a comment is a token that is not a string, so a non-ASCII character in it is refused (U+2028 in a comment could be read as a line break by another lexer)"
+  },
+  {
+   "item": "c",
+   "label": "line separator U+2028 outside a string",
+   "expect": "refuse",
+   "doc": "query\u2028{ a }"
+  },
+  {
+   "item": "c",
+   "label": "right-to-left override outside a string",
+   "expect": "refuse",
+   "doc": "query { a }\u202e"
+  },
+  {
+   "item": "c",
+   "label": "lone surrogate",
+   "expect": "refuse",
+   "doc_hex": "7175657279207b206128783a2022eda0802229207d"
+  },
+  {
+   "item": "c",
+   "label": "full-width brace",
+   "expect": "refuse",
+   "doc": "query \uff5b a }"
+  },
+  {
+   "item": "d",
+   "label": "ASCII names with underscore and digits",
+   "expect": "accept",
+   "doc": "query Q_1($a_b: Int) { f_1(x: $a_b) }"
+  },
+  {
+   "item": "d",
+   "label": "name starting with a digit",
+   "expect": "refuse",
+   "doc": "query { 1a }"
+  },
+  {
+   "item": "d",
+   "label": "hyphen in a name",
+   "expect": "refuse",
+   "doc": "query { a-b }"
+  },
+  {
+   "item": "d",
+   "label": "unicode escape in a name",
+   "expect": "refuse",
+   "doc": "query { \\u0061 }"
+  },
+  {
+   "item": "d",
+   "label": "keyword in different case is not a query",
+   "expect": "refuse",
+   "doc": "Query { a }"
+  },
+  {
+   "item": "d",
+   "label": "operation named mutation",
+   "expect": "accept",
+   "doc": "query mutation { a }"
+  },
+  {
+   "item": "d",
+   "label": "operation named subscription",
+   "expect": "accept",
+   "doc": "query subscription { a }"
+  },
+  {
+   "item": "d",
+   "label": "field named mutation inside a query",
+   "expect": "accept",
+   "doc": "query { mutation { id } }"
+  },
+  {
+   "item": "d",
+   "label": "alias named mutation",
+   "expect": "accept",
+   "doc": "query { mutation: a }"
+  },
+  {
+   "item": "d",
+   "label": "argument named query",
+   "expect": "accept",
+   "doc": "query { a(query: 1, fragment: 2) }"
+  },
+  {
+   "item": "d",
+   "label": "lookalike keyword with trailing characters",
+   "expect": "refuse",
+   "doc": "queryX { a }"
+  },
+  {
+   "item": "e",
+   "label": "fragment named mutation",
+   "expect": "accept",
+   "doc": "fragment mutation on Query { a } query { ...mutation }"
+  },
+  {
+   "item": "e",
+   "label": "query named mutation then field",
+   "expect": "accept",
+   "doc": "query mutation { mutation }"
+  },
+  {
+   "item": "e",
+   "label": "anonymous shorthand",
+   "expect": "accept",
+   "doc": "{ a }"
+  },
+  {
+   "item": "e",
+   "label": "introspection",
+   "expect": "accept",
+   "doc": "{ __schema { types { name } } }"
+  },
+  {
+   "item": "e",
+   "label": "introspection __type",
+   "expect": "accept",
+   "doc": "{ __type(name: \"Query\") { name kind } }"
+  },
+  {
+   "item": "e",
+   "label": "plain mutation",
+   "expect": "refuse",
+   "doc": "mutation { a }"
+  },
+  {
+   "item": "e",
+   "label": "named mutation with variables",
+   "expect": "refuse",
+   "doc": "mutation M($a: Int) { a(x: $a) }"
+  },
+  {
+   "item": "e",
+   "label": "mutation after a query",
+   "expect": "refuse",
+   "doc": "query { a } mutation { b }"
+  },
+  {
+   "item": "e",
+   "label": "query hidden before mutation by a fragment",
+   "expect": "refuse",
+   "doc": "fragment F on T { a } mutation { b }"
+  },
+  {
+   "item": "e",
+   "label": "mutation with directive",
+   "expect": "refuse",
+   "doc": "mutation @d { a }"
+  },
+  {
+   "item": "e",
+   "label": "fragment named on",
+   "expect": "refuse",
+   "doc": "fragment on on T { a } query { ...on }"
+  },
+  {
+   "item": "e",
+   "label": "fragment without type condition",
+   "expect": "refuse",
+   "doc": "fragment F { a } query { ...F }"
+  },
+  {
+   "item": "e",
+   "label": "query with two names",
+   "expect": "refuse",
+   "doc": "query a b { x }"
+  },
+  {
+   "item": "e",
+   "label": "directive on the operation",
+   "expect": "accept",
+   "doc": "query Q @live { a }"
+  },
+  {
+   "item": "e",
+   "label": "directive with arguments on a fragment",
+   "expect": "accept",
+   "doc": "fragment F on T @d(a: 1) { x } query { ...F }"
+  },
+  {
+   "item": "e",
+   "label": "variable definitions with defaults and lists",
+   "expect": "accept",
+   "doc": "query Q($a: [Int!]! = [1, 2], $b: In = {x: 1}) { a }"
+  },
+  {
+   "item": "f",
+   "label": "missing closing brace",
+   "expect": "refuse",
+   "doc": "query { a "
+  },
+  {
+   "item": "f",
+   "label": "extra closing brace",
+   "expect": "refuse",
+   "doc": "query { a } }"
+  },
+  {
+   "item": "f",
+   "label": "mismatched bracket kinds",
+   "expect": "refuse",
+   "doc": "query { a(x: [1) }"
+  },
+  {
+   "item": "f",
+   "label": "unclosed parenthesis in header",
+   "expect": "refuse",
+   "doc": "query ($a: Int { a }"
+  },
+  {
+   "item": "f",
+   "label": "empty document",
+   "expect": "refuse",
+   "doc": ""
+  },
+  {
+   "item": "f",
+   "label": "only whitespace and comments",
+   "expect": "refuse",
+   "doc": "  # nothing\n "
+  },
+  {
+   "item": "f",
+   "label": "only a fragment, no operation",
+   "expect": "refuse",
+   "doc": "fragment F on T { a }"
+  },
+  {
+   "item": "f",
+   "label": "stray dot",
+   "expect": "refuse",
+   "doc": "query { a . b }"
+  },
+  {
+   "item": "f",
+   "label": "two dots",
+   "expect": "refuse",
+   "doc": "query { a .. b }"
+  },
+  {
+   "item": "f",
+   "label": "spread outside a selection set",
+   "expect": "refuse",
+   "doc": "query ...F { a }"
+  },
+  {
+   "item": "f",
+   "label": "number with leading zero",
+   "expect": "refuse",
+   "doc": "query { a(x: 01) }"
+  },
+  {
+   "item": "f",
+   "label": "number followed by a name",
+   "expect": "refuse",
+   "doc": "query { a(x: 1a) }"
+  },
+  {
+   "item": "f",
+   "label": "number followed by a dot",
+   "expect": "refuse",
+   "doc": "query { a(x: 1.) }"
+  },
+  {
+   "item": "f",
+   "label": "lone minus",
+   "expect": "refuse",
+   "doc": "query { a(x: -) }"
+  },
+  {
+   "item": "f",
+   "label": "percent character",
+   "expect": "refuse",
+   "doc": "query { a(x: %) }"
+  },
+  {
+   "item": "f",
+   "label": "backtick",
+   "expect": "refuse",
+   "doc": "query { `a` }"
+  },
+  {
+   "item": "f",
+   "label": "backslash outside a string",
+   "expect": "refuse",
+   "doc": "query { a \\ }"
+  },
+  {
+   "item": "f",
+   "label": "closer first",
+   "expect": "refuse",
+   "doc": "} query { a }"
+  },
+  {
+   "item": "f",
+   "label": "garbage word before the query",
+   "expect": "refuse",
+   "doc": "foo query { a }"
+  },
+  {
+   "item": "f",
+   "label": "float and exponent are fine",
+   "expect": "accept",
+   "doc": "query { a(x: 1.5e-3, y: -0, z: 10E+2) }"
+  },
+  {
+   "item": "f",
+   "label": "ampersand (SDL only) is refused",
+   "expect": "refuse",
+   "doc": "query { a & b }"
+  },
+  {
+   "item": "f",
+   "label": "pipe (SDL only) is refused",
+   "expect": "refuse",
+   "doc": "query { a | b }"
+  },
+  {
+   "item": "g",
+   "label": "nesting at the limit (32 braces)",
+   "expect": "accept",
+   "doc": "query { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+  },
+  {
+   "item": "g",
+   "label": "nesting one over the limit",
+   "expect": "refuse",
+   "doc": "query { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a { a }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+  },
+  {
+   "item": "g",
+   "label": "ten thousand nested braces: refused, no RecursionError",
+   "expect": "refuse",
+   "parts": [
+    [
+     "{",
+     10000
+    ],
+    [
+     "}",
+     10000
+    ]
+   ]
+  },
+  {
+   "item": "g",
+   "label": "one million nested braces: refused, no RecursionError",
+   "expect": "refuse",
+   "parts": [
+    [
+     "{",
+     1000000
+    ]
+   ]
+  },
+  {
+   "item": "g",
+   "label": "deeply nested list values",
+   "expect": "refuse",
+   "parts": [
+    [
+     "query { a(x: ",
+     1
+    ],
+    [
+     "[",
+     5000
+    ],
+    [
+     "]",
+     5000
+    ],
+    [
+     ") }",
+     1
+    ]
+   ]
+  },
+  {
+   "item": "g",
+   "label": "deep parentheses",
+   "expect": "refuse",
+   "doc": "query (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((()))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) { a }"
+  },
+  {
+   "item": "g",
+   "label": "deeply nested object in a variable default within limit",
+   "expect": "accept",
+   "doc": "query ($a: In = {x: {x: {x: {x: {x: {x: {x: {x: {x: {x: 1}}}}}}}}}}) { a }"
+  },
+  {
+   "item": "ops",
+   "label": "two queries",
+   "expect": "refuse",
+   "doc": "query A { a } query B { b }"
+  },
+  {
+   "item": "ops",
+   "label": "query plus anonymous shorthand",
+   "expect": "refuse",
+   "doc": "query A { a } { b }"
+  },
+  {
+   "item": "ops",
+   "label": "mutation behind a second operation",
+   "expect": "refuse",
+   "doc": "query A { a } mutation B { b }"
+  },
+  {
+   "item": "ops",
+   "label": "three operations",
+   "expect": "refuse",
+   "doc": "{ a } { b } { c }"
+  },
+  {
+   "item": "sdl",
+   "label": "type definition",
+   "expect": "refuse",
+   "doc": "type A { a: Int }"
+  },
+  {
+   "item": "sdl",
+   "label": "extend type",
+   "expect": "refuse",
+   "doc": "extend type Query { a: Int }"
+  },
+  {
+   "item": "sdl",
+   "label": "schema definition",
+   "expect": "refuse",
+   "doc": "schema { query: Query }"
+  },
+  {
+   "item": "sdl",
+   "label": "directive definition",
+   "expect": "refuse",
+   "doc": "directive @d on FIELD"
+  },
+  {
+   "item": "sdl",
+   "label": "scalar definition",
+   "expect": "refuse",
+   "doc": "scalar Date"
+  },
+  {
+   "item": "sdl",
+   "label": "input definition",
+   "expect": "refuse",
+   "doc": "input I { a: Int }"
+  },
+  {
+   "item": "sdl",
+   "label": "enum definition",
+   "expect": "refuse",
+   "doc": "enum E { A }"
+  },
+  {
+   "item": "sdl",
+   "label": "interface definition",
+   "expect": "refuse",
+   "doc": "interface I { a: Int }"
+  },
+  {
+   "item": "sdl",
+   "label": "union definition",
+   "expect": "refuse",
+   "doc": "union U = A | B"
+  },
+  {
+   "item": "sdl",
+   "label": "description string before a definition",
+   "expect": "refuse",
+   "doc": "\"desc\" type A { a: Int }"
+  },
+  {
+   "item": "sdl",
+   "label": "block-string description before a definition",
+   "expect": "refuse",
+   "doc": "\"\"\"desc\"\"\" type A { a: Int }"
+  },
+  {
+   "item": "sub",
+   "label": "subscription",
+   "expect": "refuse",
+   "doc": "subscription { a }"
+  },
+  {
+   "item": "sub",
+   "label": "named subscription",
+   "expect": "refuse",
+   "doc": "subscription S { a }"
+  },
+  {
+   "item": "sub",
+   "label": "subscription after a query",
+   "expect": "refuse",
+   "doc": "query { a } subscription { b }"
+  },
+  {
+   "item": "lex",
+   "label": "tab-separated tokens",
+   "expect": "accept",
+   "doc": "query\tQ\t{\ta\t}"
+  },
+  {
+   "item": "lex",
+   "label": "CRLF line endings",
+   "expect": "accept",
+   "doc": "query {\r\n  a\r\n}"
+  },
+  {
+   "item": "lex",
+   "label": "selection with arguments and variables",
+   "expect": "accept",
+   "doc": "query Q($f: F) { a(filterBy: $f, first: 10) { id } }"
+  },
+  {
+   "item": "lex",
+   "label": "inline fragment with type condition",
+   "expect": "accept",
+   "doc": "query { a { ... on T { id } ... @include(if: true) { x } } }"
+  }
+ ]
+}

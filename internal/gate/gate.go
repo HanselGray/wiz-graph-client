@@ -1,0 +1,239 @@
+// Package gate is the read-only gate.  It decides, from a parse and never from a substring
+// search, whether a GraphQL document may be sent.  Only queries leave this process.
+//
+// Four stages, each fail-closed:
+//
+//  1. Byte pre-checks: size, valid UTF-8, no NUL or other control character except tab, LF and CR.
+//  2. Lexical pre-scan with the gqlparser lexer: iterative, runs before any recursive code.  Token count, bracket
+//     nesting, no non-ASCII character in a comment.
+//  3. Parse with gqlparser's parser, parser.ParseQueryWithTokenLimit, never ParseQuery.  Parse only: no schema, no
+//     validator.
+//  4. AST allowlist: exactly one operation, its operation is query, and operationName is absent or equal to it.
+//
+// A panic in stages 2 to 4 is recovered and becomes a refusal.
+//
+// This package imports the standard library, our own internal packages, and only the gqlparser ast, gqlerror, lexer
+// and parser packages.  It builds no text from data other than refusal messages.
+package gate
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+	"github.com/vektah/gqlparser/v2/lexer"
+	"github.com/vektah/gqlparser/v2/parser"
+
+	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
+)
+
+// parseFn is the parse step.  It is a variable only so that the panic-to-refusal rule can be tested by
+// injection from this package's own tests; nothing outside the package can set it.
+var parseFn = parser.ParseQueryWithTokenLimit
+
+// prescanFn is the lexical pre-scan, a variable for the same reason.
+var prescanFn = prescan
+
+// marshalBody serializes the request body, a variable for the same reason.
+var marshalBody = sanitize.Marshal
+
+// Result describes an accepted document.
+type Result struct {
+	OperationName  string // "" for the anonymous shorthand
+	Fragments      []string
+	TokenCount     int
+	DocumentBytes  int
+	DocumentSHA256 string
+}
+
+func refuse(msg string) *wizerr.Error {
+	return wizerr.New(wizerr.ReadOnlyRefused, "document refused: "+msg)
+}
+
+func limit(msg string) *wizerr.Error {
+	return wizerr.New(wizerr.LimitExceeded, "document refused: "+msg)
+}
+
+// Check returns the Result for an accepted document or a *wizerr.Error.  Nothing is sent by this function.  The
+// document is a Go string, which is immutable, so the gated bytes are the bytes that are serialized afterwards.
+func Check(doc string, operationName *string) (res Result, err error) {
+	// Stage 1: bytes.
+	if len(doc) > config.MaxDocBytes {
+		return Result{}, limit("larger than " + strconv.Itoa(config.MaxDocBytes) + " bytes")
+	}
+	if !utf8.ValidString(doc) {
+		return Result{}, refuse("not valid UTF-8")
+	}
+	for i := 0; i < len(doc); i++ {
+		c := doc[i]
+		// C0 controls other than tab, LF and CR, and DEL.
+		if (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7f {
+			return Result{}, refuse("NUL or control character")
+		}
+	}
+	// C1 controls (U+0080 to U+009F) are two bytes in UTF-8: 0xC2 0x80..0x9F.
+	for i := 0; i+1 < len(doc); i++ {
+		if doc[i] == 0xC2 && doc[i+1] >= 0x80 && doc[i+1] <= 0x9F {
+			return Result{}, refuse("NUL or control character")
+		}
+	}
+
+	// Stages 2 to 4, with panic recovery.
+	var tokens int
+	var op *ast.OperationDefinition
+	var frags []string
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				err = refuse("internal parser failure")
+			}
+		}()
+		src := &ast.Source{Name: "document", Input: doc}
+		n, perr := prescanFn(src)
+		if perr != nil {
+			err = perr
+			return
+		}
+		tokens = n
+		qd, perr := parseFn(src, config.MaxTokens)
+		if perr != nil {
+			err = parseError(perr)
+			return
+		}
+		if qd == nil || len(qd.Operations) != 1 {
+			count := 0
+			if qd != nil {
+				count = len(qd.Operations)
+			}
+			err = refuse("exactly one operation is required, found " + strconv.Itoa(count))
+			return
+		}
+		op = qd.Operations[0]
+		if op.Operation != ast.Query {
+			err = refuse("operation " + strconv.Quote(sanitize.String(string(op.Operation), 20)) + " is not allowed (only query)")
+			return
+		}
+		for _, f := range qd.Fragments {
+			frags = append(frags, f.Name)
+		}
+	}()
+	if err != nil {
+		return Result{}, err
+	}
+	if operationName != nil && (op.Name == "" || *operationName != op.Name) {
+		return Result{}, refuse("operationName does not match the operation in the document")
+	}
+	sum := sha256.Sum256([]byte(doc))
+	return Result{
+		OperationName:  op.Name,
+		Fragments:      frags,
+		TokenCount:     tokens,
+		DocumentBytes:  len(doc),
+		DocumentSHA256: hex.EncodeToString(sum[:]),
+	}, nil
+}
+
+// prescan is stage 2: an iterative walk over the lexer.  It returns the token count.
+func prescan(src *ast.Source) (int, error) {
+	lx := lexer.New(src)
+	count, depth := 0, 0
+	for {
+		tok, lerr := lx.ReadToken()
+		if lerr != nil {
+			return 0, refuse("lexical error at line " + strconv.Itoa(tok.Pos.Line) + ", column " + strconv.Itoa(tok.Pos.Column))
+		}
+		if tok.Kind == lexer.EOF {
+			return count, nil
+		}
+		count++
+		if count > config.MaxTokens {
+			return 0, limit("more than " + strconv.Itoa(config.MaxTokens) + " tokens")
+		}
+		switch tok.Kind {
+		case lexer.BraceL, lexer.ParenL, lexer.BracketL:
+			depth++
+			if depth > config.MaxNesting {
+				return 0, limit("nesting deeper than " + strconv.Itoa(config.MaxNesting))
+			}
+		case lexer.BraceR, lexer.ParenR, lexer.BracketR:
+			if depth == 0 {
+				return 0, refuse("unbalanced brackets")
+			}
+			depth--
+		case lexer.Comment:
+			// A comment is not a string: a non-ASCII character in it (for example U+2028, which some lexers treat as a
+			// line terminator) could let a parser that disagrees with ours see a second line.  Refused.
+			if !isASCII(tok.Value) {
+				return 0, refuse("non-ASCII character in a comment")
+			}
+		}
+	}
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// parseError turns a parser error into a refusal with a bounded, sanitized reason.
+func parseError(err error) error {
+	var ge *gqlerror.Error
+	reason := "parse error"
+	if errors.As(err, &ge) {
+		reason = sanitize.String(ge.Message, 80)
+		if strings.HasPrefix(ge.Message, "exceeded ") {
+			return limit(reason)
+		}
+	}
+	return refuse(reason)
+}
+
+// requestBody is the exact shape of the JSON body: one object with query, variables and optionally
+// operationName.  A batch (a JSON array) cannot be produced from this type.
+type requestBody struct {
+	Query         string          `json:"query"`
+	Variables     json.RawMessage `json:"variables"`
+	OperationName *string         `json:"operationName,omitempty"`
+}
+
+// BuildRequestBody gates the document and serializes the body exactly once.  variables is nil, the JSON text null, or
+// a JSON object; anything else is refused.  The body is pure ASCII JSON, so the gated text equals the sent text.
+func BuildRequestBody(query string, variables json.RawMessage, operationName *string) ([]byte, Result, error) {
+	res, err := Check(query, operationName)
+	if err != nil {
+		return nil, Result{}, err
+	}
+	raw := json.RawMessage("null")
+	if len(variables) > 0 {
+		compact, cerr := strictjson.Compact(variables, config.MaxVariablesDepth)
+		if cerr != nil {
+			return nil, Result{}, refuse("variables are not strict JSON")
+		}
+		if s := string(compact); s != "null" && s[0] != '{' {
+			return nil, Result{}, refuse("variables must be a JSON object or absent")
+		}
+		escaped := sanitize.ASCIIJSON(compact)
+		if len(escaped) > config.MaxVariablesBytes {
+			return nil, Result{}, limit("variables larger than " + strconv.Itoa(config.MaxVariablesBytes) + " bytes")
+		}
+		raw = escaped
+	}
+	body, merr := marshalBody(requestBody{Query: query, Variables: raw, OperationName: operationName})
+	if merr != nil {
+		return nil, Result{}, refuse("the request cannot be serialized")
+	}
+	return body, res, nil
+}
