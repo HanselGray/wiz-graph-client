@@ -35,8 +35,16 @@ func TestMain(m *testing.M) {
 	}
 }
 
+var overflowSink int
+
 //go:noinline
-func overflow(n int) int { return overflow(n+1) + 1 }
+func overflow(n int) int {
+	if n < 0 { // never true; keeps the recursion conditional for staticcheck
+		return n
+	}
+	overflowSink += n
+	return overflow(n+1) + 1
+}
 
 func runChild(t *testing.T, mode string) string {
 	t.Helper()

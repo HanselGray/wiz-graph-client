@@ -41,7 +41,7 @@ internal/version/version.go
 
 # Enforcement of the R-numbers: the gate tests (corpus, oracle, fuzz, old documents, differential dump), the repository
 # enforcement tests and tooling (the control static tests, seeded typosquat negatives, godebug check, build guard test,
-# the control hash test), the traceback test
+# the control hash test, the go-statement check), the traceback test and the canary fault test
 internal/gate/gate_test.go
 internal/gate/oracle_test.go
 internal/gate/fuzz_test.go
@@ -50,6 +50,7 @@ internal/gate/diffdump_test.go
 internal/repocheck/
 tools/repocheck/
 internal/config/traceback_test.go
+internal/transport/fault_test.go
 
 # The Python bridge and the old shim and their tests
 python/embed.go
