@@ -45,7 +45,12 @@ func ResolveWorkspace(root string) (string, error) {
 	if err != nil {
 		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root cannot be resolved: "+sanitize.String(root, 120))
 	}
-	resolved = filepath.Clean(resolved)
+	return checkResolvedWorkspace(filepath.Clean(resolved), root)
+}
+
+// checkResolvedWorkspace applies the checks that do not involve symlink resolution of the workspace path itself to a path that
+// is already resolved: an existing directory, not the filesystem root, not containing or inside the state directory.
+func checkResolvedWorkspace(resolved, root string) (string, error) {
 	fi, err := os.Stat(resolved)
 	if err != nil || !fi.IsDir() {
 		return "", wizerr.New(wizerr.ConfigInvalid, "workspace root is not a directory: "+sanitize.String(root, 120))
@@ -112,5 +117,16 @@ func LoadWorkspace() (string, error) {
 	if err := json.Unmarshal(data, &wf); err != nil || wf.Version != workspaceConfigVer {
 		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz init --workspace <absolute path>")
 	}
-	return ResolveWorkspace(wf.WorkspaceRoot)
+	// the fix: wiz init stored a path with every symlink already resolved.  If resolving it now gives a different path, the
+	// directory was moved or replaced by a symlink since; following it would silently move the input root, so refuse.
+	stored := wf.WorkspaceRoot
+	if stored == "" || !filepath.IsAbs(stored) || filepath.Clean(stored) != stored {
+		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz init --workspace <absolute path>")
+	}
+	if now, rerr := filepath.EvalSymlinks(stored); rerr != nil || now != stored {
+		return "", wizerr.New(wizerr.ConfigInvalid, "the configured workspace path is now a symlink or has moved; check it, then run: wiz init --workspace <absolute path>")
+	}
+	// The stored path itself is returned, not a fresh EvalSymlinks result: re-resolving here would let a swap that lands between
+	// the check above and this line move the root (the fix under a race).
+	return checkResolvedWorkspace(stored, stored)
 }

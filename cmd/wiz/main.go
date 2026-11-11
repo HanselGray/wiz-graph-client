@@ -195,7 +195,7 @@ func readInput(path string, stdin io.Reader, max int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return securefs.ReadInputFile(path, ws+string(os.PathSeparator)+"reports", []string{state}, max)
+	return securefs.ReadInputFileExactRoot(path, ws+string(os.PathSeparator)+"reports", []string{state}, max)
 }
 
 func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {

@@ -19,46 +19,66 @@ func under(path, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// pinRoot proves that root, opened by path, is the directory that path names now and that no component of the path is a symlink:
-// every prefix of the (already symlink-free) resolved path must be a real directory, and the last one must be the same file as
-// the open handle.  A swap that happened before the open leaves a symlink (or another directory) at the path and fails here,
-// whatever the order of the swap and the open; a swap after this point cannot matter, because nothing reads by path any more.
-func pinRoot(root *os.Root, resolved string) error {
-	if !filepath.IsAbs(resolved) {
-		return errors.New("root path is not absolute")
+// openPinnedRoot opens resolved (an absolute path) as an os.Root by walking it from "/" one component at a time, each step relative
+// to the handle of the step before: a component must be a real directory (Lstat through the parent handle), and the directory that
+// is then opened must be the very inode Lstat reported.  So no component of the path, the root included, is a symlink, and the
+// result is a handle reached through real directories only.  This is atomic per step and cannot be defeated by swapping any
+// component for a symlink at any moment: a swap before a step makes the Lstat or the inode comparison fail, and a swap after a
+// step cannot matter, because the walk continues from the handle and not from the name.  (An earlier version Lstat-ed every
+// path prefix by name and compared only the last with the handle; swapping an ancestor between those calls passed, the fix.)
+func openPinnedRoot(resolved string) (*os.Root, error) {
+	if !filepath.IsAbs(resolved) || filepath.Clean(resolved) != resolved {
+		return nil, errors.New("root path is not absolute and clean")
 	}
-	cur := string(os.PathSeparator)
-	parts := strings.Split(strings.Trim(resolved, string(os.PathSeparator)), string(os.PathSeparator))
-	var last os.FileInfo
-	for i := -1; i < len(parts); i++ {
-		if i >= 0 && parts[i] != "" {
-			cur = filepath.Join(cur, parts[i])
-		}
-		fi, err := os.Lstat(cur)
+	cur, err := os.OpenRoot(string(os.PathSeparator))
+	if err != nil {
+		return nil, err
+	}
+	if resolved == string(os.PathSeparator) {
+		return cur, nil
+	}
+	for _, part := range strings.Split(strings.Trim(resolved, string(os.PathSeparator)), string(os.PathSeparator)) {
+		fi, err := cur.Lstat(part)
 		if err != nil {
-			return err
+			_ = cur.Close()
+			return nil, err
 		}
 		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
-			return errors.New("root path component is not a real directory")
+			_ = cur.Close()
+			return nil, errors.New("root path component is not a real directory")
 		}
-		last = fi
+		next, err := cur.OpenRoot(part)
+		_ = cur.Close()
+		if err != nil {
+			return nil, err
+		}
+		nfi, err := next.Stat(".")
+		if err != nil || !os.SameFile(fi, nfi) {
+			_ = next.Close()
+			return nil, errors.New("root path component changed while it was being opened")
+		}
+		cur = next
 	}
-	hfi, err := root.Stat(".")
-	if err != nil {
-		return err
-	}
-	if !os.SameFile(last, hfi) {
-		return errors.New("root handle is not the directory at the root path")
-	}
-	return nil
+	return cur, nil
 }
 
 // ReadInputFile reads a user-named input file (a query file, a variables file).  The path must resolve, after
 // filepath.EvalSymlinks of its parent, to a place under allowedRoot, and never under any of the forbidden directories
-// (the token directory).  The root is opened once and pinned (pinRoot); the file is opened through that os.Root with
+// (the token directory).  The root is opened once, by a symlink-free walk (openPinnedRoot); the file is opened through that os.Root with
 // O_NOFOLLOW on the final component, must be a regular file owned by the effective uid, and must be within maxBytes.  Errors
 // never echo file content.
 func ReadInputFile(path, allowedRoot string, forbidden []string, maxBytes int64) ([]byte, error) {
+	return readInputFile(path, allowedRoot, forbidden, maxBytes, false)
+}
+
+// ReadInputFileExactRoot is ReadInputFile for a root whose whole path is already symlink-free (the stored workspace path plus
+// "/reports", the fix).  The ancestors are not resolved: a symlink anywhere in the root's path is refused, and openPinnedRoot walks the
+// full path, so replacing the workspace directory (or any ancestor) with a symlink cannot move the root, with or without a race.
+func ReadInputFileExactRoot(path, allowedRoot string, forbidden []string, maxBytes int64) ([]byte, error) {
+	return readInputFile(path, allowedRoot, forbidden, maxBytes, true)
+}
+
+func readInputFile(path, allowedRoot string, forbidden []string, maxBytes int64, exactRoot bool) ([]byte, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil, refuse("input path cannot be resolved: " + p(path))
@@ -73,19 +93,19 @@ func ReadInputFile(path, allowedRoot string, forbidden []string, maxBytes int64)
 	if err != nil {
 		return nil, refuse("input root does not exist: " + p(allowedRoot))
 	}
+	if exactRoot && rootParent != filepath.Dir(absRoot) {
+		return nil, refuse("input root path contains a symlink: " + p(allowedRoot))
+	}
 	rootResolved := filepath.Join(rootParent, filepath.Base(absRoot))
-	// Pin the root first: open it ONCE, now, and prove that the handle is the directory the path names and that no
-	// component of the path, the root itself included, is a symlink.  Every later read goes through this handle, so replacing
+	// Pin the root first: open it ONCE, now, by a walk that proves no component of the path, the root itself included,
+	// is a symlink.  Every later read goes through this handle, so replacing
 	// <workspace>/reports with a symlink at any later moment cannot redirect a read to another directory.  The path-based
 	// steps below only decide WHICH file inside the root to open.
-	root, err := os.OpenRoot(rootResolved)
+	root, err := openPinnedRoot(rootResolved)
 	if err != nil {
-		return nil, refuse("input root cannot be opened: " + p(allowedRoot))
+		return nil, refuse("input root is a symlink, has a symlink in its path, or changed while it was being opened: " + p(allowedRoot))
 	}
 	defer root.Close()
-	if err := pinRoot(root, rootResolved); err != nil {
-		return nil, refuse("input root is a symlink or changed while it was being opened: " + p(allowedRoot))
-	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
 	if err != nil {
 		return nil, refuse("input directory cannot be resolved: " + p(filepath.Dir(abs)))

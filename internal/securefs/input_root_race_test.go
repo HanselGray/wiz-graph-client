@@ -77,73 +77,58 @@ func TestSwappingTheRootMidReadNeverReadsOutsideIt(t *testing.T) {
 	t.Logf("inside %d, refused %d, outside 0", inside, refused)
 }
 
-// Deterministic: pinRoot against each way the path can disagree with the handle.
-func TestPinRootRefusesAnyDisagreementBetweenThePathAndTheHandle(t *testing.T) {
+// Deterministic: openPinnedRoot against each way the path can contain or become a symlink.
+func TestOpenPinnedRootRefusesAnySymlinkInThePath(t *testing.T) {
 	ws, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	a, b := filepath.Join(ws, "a"), filepath.Join(ws, "b")
-	_ = os.Mkdir(a, 0o755)
+	_ = os.MkdirAll(filepath.Join(a, "inner"), 0o755)
 	_ = os.Mkdir(b, 0o755)
+	_ = os.WriteFile(filepath.Join(b, "marker"), []byte("x"), 0o600)
 
-	open := func(path string) *os.Root {
-		r, err := os.OpenRoot(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { r.Close() })
-		return r
-	}
-	// the path and the handle agree
-	if err := pinRoot(open(a), a); err != nil {
+	// a real directory path passes and the handle is on that directory
+	r, err := openPinnedRoot(filepath.Join(a, "inner"))
+	if err != nil {
 		t.Fatalf("a real directory must pass: %v", err)
 	}
-	// the path is now a symlink to another directory (the swap happened before the open)
+	want, _ := os.Stat(filepath.Join(a, "inner"))
+	got, _ := r.Stat(".")
+	if !os.SameFile(want, got) {
+		t.Error("the handle is not on the named directory")
+	}
+	r.Close()
+	// the final component is a symlink
 	link := filepath.Join(ws, "link")
 	_ = os.Symlink(b, link)
-	if err := pinRoot(open(link), link); err == nil {
-		t.Error("a symlink at the root path must be refused")
+	if r, err := openPinnedRoot(link); err == nil {
+		r.Close()
+		t.Error("a symlink as the root must be refused")
 	}
-	// the handle is on A, then the path is replaced by a different real directory (swap, open, swap back)
-	h := open(a)
-	_ = os.Rename(a, filepath.Join(ws, "a.moved"))
-	_ = os.Rename(b, a)
-	if err := pinRoot(h, a); err == nil {
-		t.Error("a handle on another directory than the one at the path must be refused")
-	}
-	// a handle on the directory that was moved away, path pointing at a symlink
-	_ = os.Remove(a)
-	_ = os.Symlink(filepath.Join(ws, "a.moved"), a)
-	if err := pinRoot(h, a); err == nil {
-		t.Error("a path that became a symlink must be refused")
-	}
-	// an ancestor that is a symlink
-	real := filepath.Join(ws, "real")
-	_ = os.MkdirAll(filepath.Join(real, "inner"), 0o755)
-	alias := filepath.Join(ws, "alias")
-	_ = os.Symlink(real, alias)
-	if err := pinRoot(open(filepath.Join(real, "inner")), filepath.Join(alias, "inner")); err == nil {
+	// an ancestor is a symlink (the workspace replaced by a link, the fix)
+	if r, err := openPinnedRoot(filepath.Join(link, "marker")); err == nil {
+		r.Close()
 		t.Error("a symlinked ancestor must be refused")
 	}
-	// a path that does not exist, a file, and a relative path
-	if err := pinRoot(open(filepath.Join(real, "inner")), filepath.Join(ws, "missing")); err == nil {
-		t.Error("a missing path must be refused")
+	alias := filepath.Join(ws, "alias")
+	_ = os.Symlink(a, alias)
+	if r, err := openPinnedRoot(filepath.Join(alias, "inner")); err == nil {
+		r.Close()
+		t.Error("a symlinked ancestor must be refused")
 	}
-	_ = os.WriteFile(filepath.Join(ws, "file"), []byte("x"), 0o600)
-	if err := pinRoot(open(filepath.Join(real, "inner")), filepath.Join(ws, "file")); err == nil {
-		t.Error("a file at the root path must be refused")
-	}
-	if err := pinRoot(open(filepath.Join(real, "inner")), "relative/path"); err == nil {
-		t.Error("a relative path must be refused")
+	// a path that does not exist, a file, a relative path, an unclean path
+	for _, bad := range []string{filepath.Join(ws, "missing"), filepath.Join(b, "marker"), "relative/path", a + "/../b", a + "/", ""} {
+		if r, err := openPinnedRoot(bad); err == nil {
+			r.Close()
+			t.Errorf("%q must be refused", bad)
+		}
 	}
 	// the filesystem root itself
-	rootFS, err := os.OpenRoot(string(os.PathSeparator))
-	if err == nil {
-		defer rootFS.Close()
-		if err := pinRoot(rootFS, string(os.PathSeparator)); err != nil {
-			t.Errorf("the filesystem root must pass: %v", err)
-		}
+	if r, err := openPinnedRoot(string(os.PathSeparator)); err != nil {
+		t.Errorf("the filesystem root must pass: %v", err)
+	} else {
+		r.Close()
 	}
 }
 

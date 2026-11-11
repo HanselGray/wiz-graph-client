@@ -71,6 +71,8 @@ internal/securefs/fstat_test.go
 internal/securefs/input_symlink_test.go
 internal/securefs/input_symlink_protected_test.go
 internal/securefs/input_root_race_test.go
+internal/securefs/input_ws_race_test.go
+internal/config/workspace_swap_test.go
 internal/auth/auth_test.go
 internal/config/config_test.go
 internal/testutil/
