@@ -1,0 +1,2 @@
+go test fuzz v1
+string("query Q($f: FDDD) { a(filterBy: $f, first: 10) { id } }")

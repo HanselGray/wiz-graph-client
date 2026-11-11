@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"prot0col\":1,\"Ԑuery\":\"b\"}")

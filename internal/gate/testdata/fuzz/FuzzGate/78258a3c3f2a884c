@@ -1,0 +1,2 @@
+go test fuzz v1
+string("Ö\u05ceť\u05ce\u05ceť\u05ceՎ")

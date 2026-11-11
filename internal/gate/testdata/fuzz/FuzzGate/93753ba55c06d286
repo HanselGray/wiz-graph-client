@@ -1,0 +1,2 @@
+go test fuzz v1
+string("query { ... A0aa A }  fragment A on A { a } ")

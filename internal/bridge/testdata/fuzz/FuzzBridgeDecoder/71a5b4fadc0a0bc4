@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"pro5ocol\":1,\"query\":t}")
