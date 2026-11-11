@@ -294,13 +294,13 @@ func TestIntrospectionPassesSameGateAndLimits(t *testing.T) {
 
 // ---- stage 1 ---------------------------------------------------------------------------------------------------
 func TestStage1Bytes(t *testing.T) {
-	mustRefuse(t, "query { a }\xff", nil, wizerr.ReadOnlyRefused)     // invalid UTF-8
-	mustRefuse(t, "query { a }\x00", nil, wizerr.ReadOnlyRefused)     // NUL
-	mustRefuse(t, "query { a }\x7f", nil, wizerr.ReadOnlyRefused)     // DEL
-	mustRefuse(t, "query { a(x:\"\u0085\") }", nil, "")                // C1 inside a string
-	mustRefuse(t, "query { a(x:\"\u009f\") }", nil, "")                // C1 inside a string, upper bound
-	mustRefuse(t, "# \u0080\nquery { a }", nil, "")                    // C1 inside a comment
-	if _, err := Check("query\t{\n a\r\n}", nil); err != nil {         // tab, LF, CR are fine
+	mustRefuse(t, "query { a }\xff", nil, wizerr.ReadOnlyRefused) // invalid UTF-8
+	mustRefuse(t, "query { a }\x00", nil, wizerr.ReadOnlyRefused) // NUL
+	mustRefuse(t, "query { a }\x7f", nil, wizerr.ReadOnlyRefused) // DEL
+	mustRefuse(t, "query { a(x:\"\u0085\") }", nil, "")           // C1 inside a string
+	mustRefuse(t, "query { a(x:\"\u009f\") }", nil, "")           // C1 inside a string, upper bound
+	mustRefuse(t, "# \u0080\nquery { a }", nil, "")               // C1 inside a comment
+	if _, err := Check("query\t{\n a\r\n}", nil); err != nil {    // tab, LF, CR are fine
 		t.Fatal(err)
 	}
 	if _, err := Check("query { a(x: \"\u00a0\u00c2\u00a1\") }", nil); err != nil { // U+00A0 and a U+00C2 not followed by a C1 byte
@@ -333,7 +333,9 @@ func TestPanicInPrescanOrParseIsARefusal(t *testing.T) {
 func TestParserOutcomesAreCheckedFromTheAST(t *testing.T) {
 	old := parseFn
 	defer func() { parseFn = old }()
-	res := func(qd *ast.QueryDocument, err error) { parseFn = func(*ast.Source, int) (*ast.QueryDocument, error) { return qd, err } }
+	res := func(qd *ast.QueryDocument, err error) {
+		parseFn = func(*ast.Source, int) (*ast.QueryDocument, error) { return qd, err }
+	}
 
 	res(nil, nil)
 	mustRefuse(t, "{ a }", nil, wizerr.ReadOnlyRefused)
@@ -402,7 +404,7 @@ func TestExtremeNestingNeverReachesTheRecursiveParser(t *testing.T) {
 }
 
 func TestPrescanRefusals(t *testing.T) {
-	mustRefuse(t, "} query { a }", nil, wizerr.ReadOnlyRefused)         // closer with nothing open
+	mustRefuse(t, "} query { a }", nil, wizerr.ReadOnlyRefused)            // closer with nothing open
 	mustRefuse(t, "query { a } # tieng Viet", nil, wizerr.ReadOnlyRefused) // non-ASCII in a comment
 	mustRefuse(t, "# a\u2028 mutation { b }\nquery { a }", nil, wizerr.ReadOnlyRefused)
 	if _, err := Check("query { a(x: \"tieng Viet\") }", nil); err != nil { // non-ASCII in a string is fine

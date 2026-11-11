@@ -9,18 +9,18 @@ import (
 
 func TestStringEscapesControls(t *testing.T) {
 	cases := map[string]string{
-		"a\x1b[31mred\x1b[0m":   `a\x1b[31mred\x1b[0m`,
-		"line1\nline2":          `line1\x0aline2`,
-		"cr\rlf":                `cr\x0dlf`,
-		"nul\x00":               `nul\x00`,
-		"c1\u0085":              `c1\x85`,
-		"ls\u2028ps\u2029":      `ls\u2028ps\u2029`,
-		"bidi\u202eoverride":    `bidi\u202eoverride`,
-		"bom\ufeff":             `bom\ufeff`,
-		"nbsp\u00a0space":       `nbsp\xa0space`,
-		"astral\U0001f600":      "astral\U0001f600",
-		"tab\there":             `tab\x09here`,
-		"del\x7f":               `del\x7f`,
+		"a\x1b[31mred\x1b[0m":  `a\x1b[31mred\x1b[0m`,
+		"line1\nline2":         `line1\x0aline2`,
+		"cr\rlf":               `cr\x0dlf`,
+		"nul\x00":              `nul\x00`,
+		"c1\u0085":             `c1\x85`,
+		"ls\u2028ps\u2029":     `ls\u2028ps\u2029`,
+		"bidi\u202eoverride":   `bidi\u202eoverride`,
+		"bom\ufeff":            `bom\ufeff`,
+		"nbsp\u00a0space":      `nbsp\xa0space`,
+		"astral\U0001f600":     "astral\U0001f600",
+		"tab\there":            `tab\x09here`,
+		"del\x7f":              `del\x7f`,
 		"plain text é ü 中文 ok": "plain text é ü 中文 ok",
 	}
 	for in, want := range cases {

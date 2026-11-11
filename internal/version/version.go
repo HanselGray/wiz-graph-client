@@ -16,16 +16,15 @@ const ProtocolVersion = 1
 
 // Info is what `wiz version` prints.
 type Info struct {
-	Version     string
-	Revision    string // vcs.revision, "unknown" when the build has none
-	Modified    string // vcs.modified: "true", "false" or "unknown"
-	GoVersion   string
-	GoOS        string
-	GoArch      string
-	Modules     []string // path@version of every module in the build, main module first
-	CGOEnabled  string
-	BuildFlags  []string
-	BuildSource string
+	Version    string
+	Revision   string // vcs.revision, "unknown" when the build has none
+	Modified   string // vcs.modified: "true", "false" or "unknown"
+	GoVersion  string
+	GoOS       string
+	GoArch     string
+	Modules    []string // path@version of every module in the build, main module first
+	CGOEnabled string
+	BuildFlags []string
 }
 
 // Read assembles Info from debug.ReadBuildInfo.

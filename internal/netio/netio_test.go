@@ -178,7 +178,9 @@ func TestJSONNeverGoesToAuthEndpointsAndFormsOnlyToAuthEndpoints(t *testing.T) {
 // ----  POST + application/json only, per-request header, no netrc ----------------------------------------------------
 func TestRequestShape(t *testing.T) {
 	f := fake(t)
-	f.Handle(func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"data": map[string]any{"x": 1}}) })
+	f.Handle(func(w http.ResponseWriter, r *http.Request) {
+		testutil.JSON(w, 200, map[string]any{"data": map[string]any{"x": 1}})
+	})
 	res, err := post(t, `{"query":"{ a }","variables":null}`)
 	if err != nil || res.Status != 200 {
 		t.Fatalf("%v %v", res, err)

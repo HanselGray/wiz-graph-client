@@ -180,6 +180,25 @@ func leaf(t testing.TB, ca *x509.Certificate, caKey *ecdsa.PrivateKey, names []s
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
 
+func dynamicCert(t testing.TB, ca *x509.Certificate, caKey *ecdsa.PrivateKey) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	var mu sync.Mutex
+	cache := map[string]*tls.Certificate{}
+	return func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		name := h.ServerName
+		if name == "" {
+			name = "localhost"
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if c, ok := cache[name]; ok {
+			return c, nil
+		}
+		c := leaf(t, ca, caKey, []string{name})
+		cache[name] = &c
+		return &c, nil
+	}
+}
+
 // Start builds the fake.  It works with testing.M (TestMain) and *testing.T: pass a testing.TB-compatible value.
 func Start(t testing.TB) *Fake {
 	t.Helper()
@@ -197,11 +216,8 @@ func Start(t testing.TB) *Fake {
 	if err := os.WriteFile(f.caFile, caPEM, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"auth.app.wiz.io", "app.wiz.io", "*.app.wiz.io", "api.us17.app.wiz.io", "api.us1.app.wiz.io", "api.eu1.app.wiz.io",
-		"evil.example.com", "api.us1.app.wiz.io.evil.com", "localhost"}
-	cert := leaf(t, ca, caKey, names)
-
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
+	// a certificate is minted for whatever name the client asks for (SNI), signed by the fake CA
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{GetCertificate: dynamicCert(t, ca, caKey), MinVersion: tls.VersionTLS12})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,8 +228,7 @@ func Start(t testing.TB) *Fake {
 
 	// a second server whose certificate comes from a CA that nobody trusts, for "untrusted.app.wiz.io"
 	ca2, ca2Key, _ := newCA(t)
-	cert2 := leaf(t, ca2, ca2Key, []string{"untrusted.app.wiz.io", "api.untrusted.app.wiz.io"})
-	ln2, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert2}, MinVersion: tls.VersionTLS12})
+	ln2, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{GetCertificate: dynamicCert(t, ca2, ca2Key), MinVersion: tls.VersionTLS12})
 	if err != nil {
 		t.Fatal(err)
 	}

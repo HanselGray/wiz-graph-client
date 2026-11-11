@@ -1,0 +1,46 @@
+# Security-critical files of wiz-graph-client.
+#
+# One repository-relative path per line; '#' starts a comment.  The approval record of a gate binds to the sha256 over
+# these files (go run ./tools/repocheck hash).  Reproduce with coreutils:
+#   grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | xargs sha256sum | sha256sum
+# A change to ANY listed file changes the hash and needs a new differential review.  TestEveryCoreFileIsListed fails when
+# a non-test Go file under cmd/, internal/ (except internal/testutil), tools/ or a Python file under python/ is missing.
+# The approved hash lives in security/hash-record.txt, which the USER commits after review; the
+# author of this code never creates it.
+
+# Build rules, dependency pins and the module allowlist
+go.mod
+go.sum
+Makefile
+
+# The Go binary and its packages
+cmd/wiz/main.go
+internal/errors/errors.go
+internal/sanitize/sanitize.go
+internal/strictjson/strictjson.go
+internal/securefs/input.go
+internal/securefs/securefs.go
+internal/config/config.go
+internal/config/runtime.go
+internal/config/token.go
+internal/config/workspace.go
+internal/netio/netio.go
+internal/auth/auth.go
+internal/transport/ratelimit.go
+internal/transport/transport.go
+internal/gate/gate.go
+internal/bridge/bridge.go
+internal/version/version.go
+internal/repocheck/repocheck.go
+
+# The repository-level controls themselves
+tools/repocheck/main.go
+
+# The Python bridge and the old shim
+python/embed.go
+python/bridge.py
+python/wrapper.py
+
+# The evidence corpora a reader must not see weakened silently
+testdata/gate/cases.json
+testdata/old-exit-messages.json

@@ -1,0 +1,344 @@
+// Package repocheck holds the repository-level controls that are not part of the binary: the module-path allowlist of
+// and the security-critical hash of the control.  It is used by `go test` and by tools/repocheck, which
+// CI runs before every build.  It is not linked into the wiz binary (an RT5 test asserts that).
+//
+// Standard library only.
+package repocheck
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// AllowedModules is the exact module-path allowlist of the control: the two runtime dependencies, plus the two modules that
+// appear in go.sum only (graph pruning keeps them out of the build).  Paths are compared exactly, never by prefix.
+var AllowedModules = map[string]bool{
+	"github.com/vektah/gqlparser/v2":  true,
+	"go.yaml.in/yaml/v3":              true,
+	"github.com/agnivade/levenshtein": true,
+	"github.com/stretchr/testify":     true,
+}
+
+// DeniedPrefixes are explicit denies, matched on path-segment boundaries: the live typosquat go-yaml.in (one character
+// from go.yaml.in), the archived gopkg.in/yaml.v3, and the archived upstream github.com/go-yaml.
+var DeniedPrefixes = []string{"go-yaml.in", "gopkg.in/yaml.v3", "github.com/go-yaml"}
+
+// KnownSums are the go.sum lines vetted by a design note dependency note (and, for yaml v3.0.5,
+// the sumdb-verified line the module graph selects in Phase 1).  A go.sum line for an allowed module whose hash is not
+// in this table is a violation: a re-tagged or substituted module changes the hash.
+var KnownSums = map[string]string{
+	"github.com/agnivade/levenshtein v1.2.2":        "h1:fI8RgiztYX1Nn5pBHHqQ9EMCCklhrmXqPRIedFmx5M4=",
+	"github.com/agnivade/levenshtein v1.2.2/go.mod": "h1:QVVI16kDrtSuwcpd0p1+xMC6Z/VfhtCyDIjcwga4/DU=",
+	"github.com/stretchr/testify v1.12.1":           "h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=",
+	"github.com/stretchr/testify v1.12.1/go.mod":    "h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=",
+	"github.com/vektah/gqlparser/v2 v2.5.64":        "h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa88Mkk0=",
+	"github.com/vektah/gqlparser/v2 v2.5.64/go.mod": "h1:nILRSUbsWDTuf8hSmAgFxuYh0SaMZdkvl6JSEbkJX8g=",
+	"go.yaml.in/yaml/v3 v3.0.5":                     "h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=",
+	"go.yaml.in/yaml/v3 v3.0.5/go.mod":              "h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=",
+	"go.yaml.in/yaml/v3 v3.0.6":                     "h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=",
+	"go.yaml.in/yaml/v3 v3.0.6/go.mod":              "h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=",
+}
+
+// Pinned versions (the control (1)).
+const (
+	GqlparserVersion = "v2.5.64"
+	MinToolchain     = "go1.27.4"
+)
+
+func underDenied(path string) string {
+	for _, d := range DeniedPrefixes {
+		if path == d || strings.HasPrefix(path, d+"/") {
+			return d
+		}
+	}
+	return ""
+}
+
+var pseudoVersion = regexp.MustCompile(`-[0-9]{14}-[0-9a-f]{12}$`)
+
+// CheckSum validates go.sum: every line is "<path> <version>[/go.mod] h1:<hash>" with an allowlisted path (exact
+// match), no denied path, and a hash equal to the vetted one.  It returns one message per violation.
+func CheckSum(goSum []byte) []string {
+	var bad []string
+	sc := bufio.NewScanner(bytes.NewReader(goSum))
+	line := 0
+	for sc.Scan() {
+		line++
+		text := strings.TrimSpace(sc.Text())
+		if text == "" {
+			continue
+		}
+		f := strings.Fields(text)
+		if len(f) != 3 {
+			bad = append(bad, fmt.Sprintf("go.sum:%d: malformed line", line))
+			continue
+		}
+		path, ver, sum := f[0], f[1], f[2]
+		if d := underDenied(path); d != "" {
+			bad = append(bad, fmt.Sprintf("go.sum:%d: module %q is on the deny list (%s)", line, path, d))
+			continue
+		}
+		if !AllowedModules[path] {
+			bad = append(bad, fmt.Sprintf("go.sum:%d: module %q is not on the allowlist", line, path))
+			continue
+		}
+		if pseudoVersion.MatchString(strings.TrimSuffix(ver, "/go.mod")) {
+			bad = append(bad, fmt.Sprintf("go.sum:%d: %s uses a pseudo-version", line, path))
+		}
+		want, known := KnownSums[path+" "+ver]
+		if !known {
+			bad = append(bad, fmt.Sprintf("go.sum:%d: %s %s is not a vetted version", line, path, ver))
+		} else if want != sum {
+			bad = append(bad, fmt.Sprintf("go.sum:%d: %s %s has hash %s, vetted hash is %s", line, path, ver, sum, want))
+		}
+	}
+	return bad
+}
+
+// CheckMod validates go.mod: the module's own path, the go and toolchain lines, exact pins, no replace or exclude
+// directive, and allowlisted requirement paths.  ownModule is the repository's module path (allowed in go.mod only).
+func CheckMod(goMod []byte) []string {
+	var bad []string
+	var block string
+	required := map[string]string{}
+	sawToolchain, sawGo, sawGodebug := false, false, false
+	sc := bufio.NewScanner(bytes.NewReader(goMod))
+	line := 0
+	for sc.Scan() {
+		line++
+		text := strings.TrimSpace(sc.Text())
+		if i := strings.Index(text, "//"); i >= 0 {
+			text = strings.TrimSpace(text[:i])
+		}
+		if text == "" {
+			continue
+		}
+		f := strings.Fields(text)
+		if block != "" {
+			if f[0] == ")" {
+				block = ""
+				continue
+			}
+			f = append([]string{block}, f...)
+		} else if len(f) == 2 && f[1] == "(" {
+			block = f[0]
+			continue
+		}
+		switch f[0] {
+		case "module":
+		case "go":
+			sawGo = true
+			if len(f) != 2 || f[1] != "1.25" {
+				bad = append(bad, fmt.Sprintf("go.mod:%d: the go directive must be 1.25", line))
+			}
+		case "toolchain":
+			sawToolchain = true
+			if len(f) != 2 || f[1] != MinToolchain {
+				bad = append(bad, fmt.Sprintf("go.mod:%d: the toolchain directive must be %s", line, MinToolchain))
+			}
+		case "godebug":
+			sawGodebug = true
+		case "replace", "exclude":
+			bad = append(bad, fmt.Sprintf("go.mod:%d: %s directives are not allowed", line, f[0]))
+		case "require":
+			if len(f) != 3 {
+				bad = append(bad, fmt.Sprintf("go.mod:%d: malformed require", line))
+				continue
+			}
+			required[f[1]] = f[2]
+		case "retract":
+		default:
+			bad = append(bad, fmt.Sprintf("go.mod:%d: unexpected directive %q", line, f[0]))
+		}
+	}
+	if !sawGo || !sawToolchain {
+		bad = append(bad, "go.mod: the go and toolchain directives are both required")
+	}
+	if !sawGodebug {
+		bad = append(bad, "go.mod: `godebug default=go1.27` is required so the binary does not run with Go 1.25 runtime defaults")
+	}
+	paths := make([]string, 0, len(required))
+	for p := range required {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		v := required[p]
+		if d := underDenied(p); d != "" {
+			bad = append(bad, fmt.Sprintf("go.mod: requirement %q is on the deny list (%s)", p, d))
+			continue
+		}
+		if !AllowedModules[p] {
+			bad = append(bad, fmt.Sprintf("go.mod: requirement %q is not on the allowlist", p))
+			continue
+		}
+		if pseudoVersion.MatchString(v) {
+			bad = append(bad, fmt.Sprintf("go.mod: %s is pinned to a pseudo-version", p))
+		}
+		if p == "github.com/vektah/gqlparser/v2" && v != GqlparserVersion {
+			bad = append(bad, fmt.Sprintf("go.mod: gqlparser must be pinned at exactly %s, not %s", GqlparserVersion, v))
+		}
+		if p == "go.yaml.in/yaml/v3" && v != "v3.0.6" {
+			bad = append(bad, fmt.Sprintf("go.mod: go.yaml.in/yaml/v3 must be pinned at exactly v3.0.6, not %s", v))
+		}
+	}
+	if _, ok := required["github.com/vektah/gqlparser/v2"]; !ok {
+		bad = append(bad, "go.mod: gqlparser/v2 is not required")
+	}
+	return bad
+}
+
+var goVersion = regexp.MustCompile(`^go([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
+
+// ToolchainOK reports whether a Go version string (runtime.Version() or `go env GOVERSION`) meets the control minimum:
+// go1.27.4 or later, or go1.26.11 or later.  Go 1.25 and older are refused (end of life, known TLS and X.509 flaws).
+func ToolchainOK(v string) bool {
+	m := goVersion.FindStringSubmatch(v)
+	if m == nil {
+		return false
+	}
+	var n [3]int
+	for i := 0; i < 3; i++ {
+		if m[i+1] != "" {
+			_, _ = fmt.Sscanf(m[i+1], "%d", &n[i])
+		}
+	}
+	switch {
+	case n[0] != 1:
+		return n[0] > 1
+	case n[1] > 27:
+		return true
+	case n[1] == 27:
+		return n[2] >= 4
+	case n[1] == 26:
+		return n[2] >= 11
+	}
+	return false
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the hash over the security-critical files
+// ---------------------------------------------------------------------------------------------------------------
+
+// ListFile is the repository-relative name of the list.
+const ListFile = "SECURITY-CRITICAL.txt"
+
+// ApprovedFile is where the user commits the approved hash after review.  The engineer never
+// creates it.
+const ApprovedFile = "security/hash-record.txt"
+
+// ReadList returns the listed paths, sorted.  '#' starts a comment; blank lines are ignored.
+func ReadList(root string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(root, ListFile))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, l := range strings.Split(string(data), "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		if filepath.IsAbs(l) || strings.Contains(l, "..") || strings.ContainsAny(l, "\\\x00") {
+			return nil, fmt.Errorf("%s: unsafe path %q", ListFile, l)
+		}
+		if seen[l] {
+			return nil, fmt.Errorf("%s: %q is listed twice", ListFile, l)
+		}
+		seen[l] = true
+		out = append(out, l)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// Hash is the control hash: sha256 over the text of `sha256sum` lines ("<hex>  <path>\n") for the listed files, sorted by
+// path.  It can be reproduced with coreutils:
+//
+//	grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | xargs sha256sum | sha256sum
+func Hash(root string) (string, []string, error) {
+	files, err := ReadList(root)
+	if err != nil {
+		return "", nil, err
+	}
+	var buf bytes.Buffer
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(f)))
+		if err != nil {
+			return "", nil, fmt.Errorf("%s: %w", f, err)
+		}
+		sum := sha256.Sum256(data)
+		buf.WriteString(hex.EncodeToString(sum[:]) + "  " + f + "\n")
+	}
+	total := sha256.Sum256(buf.Bytes())
+	return hex.EncodeToString(total[:]), files, nil
+}
+
+// Unlisted returns the non-test Go files of the binary's packages and the Python bridge files that are not in the list,
+// so a new core file cannot slip in unreviewed.  internal/testutil is test support and is excluded.
+func Unlisted(root string) ([]string, error) {
+	listed, err := ReadList(root)
+	if err != nil {
+		return nil, err
+	}
+	in := map[string]bool{}
+	for _, l := range listed {
+		in[l] = true
+	}
+	var missing []string
+	walkDirs := []string{"cmd", "internal", "python", "tools"}
+	for _, d := range walkDirs {
+		err := filepath.WalkDir(filepath.Join(root, d), func(p string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, p)
+			rel = filepath.ToSlash(rel)
+			if e.IsDir() {
+				if rel == "internal/testutil" || strings.HasSuffix(rel, "/testdata") || strings.HasSuffix(rel, "/tests") || strings.HasSuffix(rel, "__pycache__") {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			isGo := strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go")
+			isBridge := strings.HasPrefix(rel, "python/") && strings.HasSuffix(rel, ".py")
+			if (isGo || isBridge) && !in[rel] {
+				missing = append(missing, rel)
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	sort.Strings(missing)
+	return missing, nil
+}
+
+// ReadApproved returns the approved hash, or found=false when the file does not exist yet (the phase has not been
+// approved).  A malformed file is an error.
+func ReadApproved(root string) (hash string, found bool, err error) {
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ApprovedFile)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	h := strings.TrimSpace(string(data))
+	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(h) {
+		return "", true, fmt.Errorf("%s is not a 64-digit lower-case hex sha256", ApprovedFile)
+	}
+	return h, true, nil
+}

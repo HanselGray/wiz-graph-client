@@ -37,14 +37,14 @@ type GateCase struct {
 }
 
 type gateCaseJSON struct {
-	Item     string     `json:"item"`
-	Label    string     `json:"label"`
-	Expect   string     `json:"expect"`
-	GoExpect string     `json:"go_expect"`
-	Note     string     `json:"note"`
-	Doc      *string    `json:"doc"`
-	DocHex   string     `json:"doc_hex"`
-	Parts    [][]any    `json:"parts"`
+	Item     string  `json:"item"`
+	Label    string  `json:"label"`
+	Expect   string  `json:"expect"`
+	GoExpect string  `json:"go_expect"`
+	Note     string  `json:"note"`
+	Doc      *string `json:"doc"`
+	DocHex   string  `json:"doc_hex"`
+	Parts    [][]any `json:"parts"`
 }
 
 // GateCases loads the exported table.

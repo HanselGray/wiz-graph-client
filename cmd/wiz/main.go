@@ -40,6 +40,10 @@ commands:
   version                                     build identity
 `
 
+// hardening is the start-up check of the control.  It is a variable only so that this package's own tests can inject a panic and
+// prove that no stack trace or panic value is printed; nothing outside the package can set it.
+var hardening = config.Hardening
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
@@ -58,7 +62,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (status int) 
 			status = reportError(isBridge, h, stderr, wizerr.New(wizerr.Internal, "internal error"))
 		}
 	}()
-	if err := config.Hardening(); err != nil {
+	if err := hardening(); err != nil {
 		return reportError(isBridge, h, stderr, err)
 	}
 	if len(args) == 0 {

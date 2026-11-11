@@ -22,6 +22,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/HanselGray/wiz-graph-ql-client/internal/auth"
@@ -55,7 +56,7 @@ type APIURLRequest struct {
 }
 
 type rawRequest struct {
-	Protocol      json.Number     `json:"protocol"`
+	Protocol      json.RawMessage `json:"protocol"`
 	APIURL        *string         `json:"api_url"`
 	Query         *string         `json:"query"`
 	Variables     json.RawMessage `json:"variables"`
@@ -95,8 +96,13 @@ func decode(data []byte, allowed map[string]bool) (*rawRequest, error) {
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, usage("a field has the wrong type")
 	}
-	if req.Protocol.String() != strconv.Itoa(Protocol) {
-		return nil, wizerr.New(wizerr.ProtocolMismatch, "bridge protocol "+sanitize.String(req.Protocol.String(), 20)+
+	// the protocol is a bare number: a string or any other type is malformed, a different number is a mismatch
+	proto := strings.TrimSpace(string(req.Protocol))
+	if proto != "" && proto != "1" && (proto[0] < '0' || proto[0] > '9') && proto[0] != '-' {
+		return nil, usage("protocol must be a number")
+	}
+	if proto != strconv.Itoa(Protocol) {
+		return nil, wizerr.New(wizerr.ProtocolMismatch, "bridge protocol "+sanitize.String(proto, 20)+
 			" is not supported by this binary, which speaks "+strconv.Itoa(Protocol)).
 			WithDetail("binary_protocol", Protocol).WithDetail("version", version.Version)
 	}

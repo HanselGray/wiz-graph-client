@@ -657,7 +657,11 @@ func newLoginRig(t *testing.T, device map[string]any, polls []func(w http.Respon
 	r := &loginRig{e: e, out: &bytes.Buffer{}, now: time.Unix(1_800_000_000, 0)}
 	r.a = e.auth(t)
 	r.a.clock = func() time.Time { return r.now }
-	r.a.sleep = func(ctx context.Context, d time.Duration) error { r.sleeps = append(r.sleeps, d); r.now = r.now.Add(d); return nil }
+	r.a.sleep = func(ctx context.Context, d time.Duration) error {
+		r.sleeps = append(r.sleeps, d)
+		r.now = r.now.Add(d)
+		return nil
+	}
 	e.f.Handle(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/api/token/device" {
 			testutil.JSON(w, 404, nil)
@@ -676,7 +680,9 @@ func newLoginRig(t *testing.T, device map[string]any, polls []func(w http.Respon
 	return r
 }
 
-func pending(w http.ResponseWriter) { testutil.JSON(w, 400, map[string]any{"error": "authorization_pending"}) }
+func pending(w http.ResponseWriter) {
+	testutil.JSON(w, 400, map[string]any{"error": "authorization_pending"})
+}
 func slowDown(w http.ResponseWriter) { testutil.JSON(w, 400, map[string]any{"error": "slow_down"}) }
 func success(w http.ResponseWriter) {
 	testutil.JSON(w, 200, map[string]any{"access_token": testutil.FreshJWT("LOGIN"), "refresh_token": "RL", "client_id": "CL"})
@@ -905,7 +911,10 @@ func TestEnsureLogin(t *testing.T) {
 	}
 	// gateway block during refresh is returned, never turned into a login
 	e.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "refresh_token": "R", "client_id": "c"})
-	e.f.Handle(func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "text/html"); w.WriteHeader(403) })
+	e.f.Handle(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(403)
+	})
 	wantCode(t, e.auth(t).EnsureLogin(context.Background(), true, nil), wizerr.GatewayBlock, "")
 	// a terminal and no cache: the device login runs
 	_ = os.Remove(e.h.Cache)
@@ -959,11 +968,17 @@ func TestCanaryTokensNeverAppearInErrorsOrOutput(t *testing.T) {
 		}
 	}
 	scenarios := []http.HandlerFunc{
-		func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"access_token": canaryAT + "\n"}) },
+		func(w http.ResponseWriter, r *http.Request) {
+			testutil.JSON(w, 200, map[string]any{"access_token": canaryAT + "\n"})
+		},
 		func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) },
 		func(w http.ResponseWriter, r *http.Request) { c, _, _ := w.(http.Hijacker).Hijack(); _ = c.Close() },
 		func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("echo " + canaryRT)) },
-		func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Via", "1.1 proxy"); w.Header().Set("Content-Type", "text/html"); w.WriteHeader(407) },
+		func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Via", "1.1 proxy")
+			w.Header().Set("Content-Type", "text/html")
+			w.WriteHeader(407)
+		},
 	}
 	for i, h := range scenarios {
 		e.f.Reset()
