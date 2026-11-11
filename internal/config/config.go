@@ -221,6 +221,11 @@ func RateLimitRPS() (float64, error) {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
 		return 0, wizerr.New(wizerr.ConfigInvalid, "WIZ_RATE_LIMIT_RPS must be a finite number >= 0")
 	}
+	// A value so small that the interval overflows time.Duration would wrap around and turn the limiter off by accident
+	//.  Refuse it; 0 is the explicit way to disable the limiter.
+	if v > 0 && float64(time.Second)/v >= float64(math.MaxInt64) {
+		return 0, wizerr.New(wizerr.ConfigInvalid, "WIZ_RATE_LIMIT_RPS is so small that the interval overflows; use 0 to disable the limiter")
+	}
 	return v, nil
 }
 

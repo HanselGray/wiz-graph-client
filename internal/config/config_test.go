@@ -165,13 +165,13 @@ func TestRateLimitEnv(t *testing.T) {
 	if v, err := RateLimitRPS(); err != nil || v != 2 {
 		t.Fatalf("%v %v", v, err)
 	}
-	for in, want := range map[string]float64{"0": 0, "0.5": 0.5, "10": 10, " 3 ": 3} {
+	for in, want := range map[string]float64{"0": 0, "0.5": 0.5, "10": 10, " 3 ": 3, "1e-9": 1e-9, "0.001": 0.001} {
 		t.Setenv("WIZ_RATE_LIMIT_RPS", in)
 		if v, err := RateLimitRPS(); err != nil || v != want {
 			t.Errorf("%q: %v %v", in, v, err)
 		}
 	}
-	for _, bad := range []string{"abc", "-1", "NaN", "Inf", "+Inf", "1e999", "2x"} {
+	for _, bad := range []string{"abc", "-1", "NaN", "Inf", "+Inf", "1e999", "2x", "1e-300", "1e-10", "5e-11"} {
 		t.Setenv("WIZ_RATE_LIMIT_RPS", bad)
 		if _, err := RateLimitRPS(); wizerr.CodeOf(err) != wizerr.ConfigInvalid {
 			t.Errorf("accepted %q", bad)

@@ -226,7 +226,7 @@ func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
 		"runtime.Caller":     {},
 		"reflect.TypeOf":     {},
 		"reflect.ValueOf":    {},
-		"debug.SetTraceback": {},
+		"debug.SetTraceback": {"cmd/wiz/main.go": true},
 	}
 	bannedIdent := map[string]string{"InsecureSkipVerify": "the control", "MethodByName": "the control", "FieldByName": "the control", "Linkname": "the control"}
 	noFmtFormat := map[string]bool{"Sprintf": true, "Sprint": true, "Sprintln": true, "Errorf": true, "Fprintf": true, "Fprint": true, "Fprintln": true, "Printf": true, "Println": true, "Print": true}

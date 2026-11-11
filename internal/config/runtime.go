@@ -38,7 +38,9 @@ func CoreLimit() (uint64, error) {
 	return uint64(r.Cur), nil
 }
 
-// Hardening applies the start-up checks of the control: refuse GODEBUG and GOTRACEBACK, then turn core dumps off.
+// Hardening applies the start-up checks of the control: refuse GODEBUG and GOTRACEBACK, then turn core dumps off.  The
+// debug.SetTraceback("none") call that the control requires is the first statement of cmd/wiz main, before this function runs
+// (see the limit documented there).
 func Hardening() error {
 	if err := CheckRuntimeEnv(os.Getenv); err != nil {
 		return err

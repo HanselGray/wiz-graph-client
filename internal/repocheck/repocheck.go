@@ -112,6 +112,8 @@ func CheckMod(goMod []byte) []string {
 	var block string
 	required := map[string]string{}
 	sawToolchain, sawGo, sawGodebug := false, false, false
+	var godebugs []string
+	toolchainLine := ""
 	sc := bufio.NewScanner(bytes.NewReader(goMod))
 	line := 0
 	for sc.Scan() {
@@ -143,11 +145,15 @@ func CheckMod(goMod []byte) []string {
 			}
 		case "toolchain":
 			sawToolchain = true
+			if len(f) == 2 {
+				toolchainLine = f[1]
+			}
 			if len(f) != 2 || f[1] != MinToolchain {
 				bad = append(bad, fmt.Sprintf("go.mod:%d: the toolchain directive must be %s", line, MinToolchain))
 			}
 		case "godebug":
 			sawGodebug = true
+			godebugs = append(godebugs, strings.Join(f[1:], " "))
 		case "replace", "exclude":
 			bad = append(bad, fmt.Sprintf("go.mod:%d: %s directives are not allowed", line, f[0]))
 		case "require":
@@ -165,7 +171,15 @@ func CheckMod(goMod []byte) []string {
 		bad = append(bad, "go.mod: the go and toolchain directives are both required")
 	}
 	if !sawGodebug {
-		bad = append(bad, "go.mod: `godebug default=go1.27` is required so the binary does not run with Go 1.25 runtime defaults")
+		bad = append(bad, "go.mod: `godebug default=go1.N` is required so the binary does not run with Go 1.25 runtime defaults")
+	}
+	// / 3.4: exactly one godebug directive, `default=go1.N`, with N the minor version of the toolchain line.  Any other
+	// godebug setting (http2debug, tlsrsakex, ...) changes runtime behaviour the review did not see.
+	if m := goVersion.FindStringSubmatch("go" + strings.TrimPrefix(toolchainLine, "go")); m != nil && sawGodebug {
+		want := "default=go" + m[1] + "." + m[2]
+		if len(godebugs) != 1 || godebugs[0] != want {
+			bad = append(bad, fmt.Sprintf("go.mod: the only godebug directive must be %q (the toolchain's minor version), found %q", want, godebugs))
+		}
 	}
 	paths := make([]string, 0, len(required))
 	for p := range required {
@@ -274,12 +288,60 @@ func ReadList(root string) ([]string, error) {
 	return out, nil
 }
 
-// Hash is the control hash: sha256 over the text of `sha256sum` lines ("<hex>  <path>\n") for the listed files, sorted by
-// path.  It can be reproduced with coreutils:
+// ListedFiles expands the list: a line ending in "/" stands for every regular file below that directory (symlinks and
+// __pycache__ are skipped, so a corpus directory is bound file by file), any other line is one file.  Sorted, unique.
+func ListedFiles(root string) ([]string, error) {
+	entries, err := ReadList(root)
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for _, e := range entries {
+		if !strings.HasSuffix(e, "/") {
+			set[e] = true
+			continue
+		}
+		base := filepath.Join(root, filepath.FromSlash(e))
+		n := 0
+		err := filepath.WalkDir(base, func(p string, d fs.DirEntry, werr error) error {
+			if werr != nil {
+				return werr
+			}
+			if d.IsDir() {
+				if d.Name() == "__pycache__" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, p)
+			set[filepath.ToSlash(rel)] = true
+			n++
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", e, err)
+		}
+		if n == 0 {
+			return nil, fmt.Errorf("%s: the listed directory holds no files", e)
+		}
+	}
+	out := make([]string, 0, len(set))
+	for f := range set {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// Hash is the control hash: sha256 over the text of `sha256sum` lines ("<hex>  <path>\n") for the listed files (directory
+// entries expanded, see ListedFiles), sorted by path.  It can be reproduced with coreutils:
 //
-//	grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | xargs sha256sum | sha256sum
+//	grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | while read p; do case "$p" in */) find "$p" -type f -not -path '*/__pycache__/*';; *) echo "$p";; esac; done | LC_ALL=C sort -u | xargs sha256sum | sha256sum
 func Hash(root string) (string, []string, error) {
-	files, err := ReadList(root)
+	files, err := ListedFiles(root)
 	if err != nil {
 		return "", nil, err
 	}
@@ -296,10 +358,10 @@ func Hash(root string) (string, []string, error) {
 	return hex.EncodeToString(total[:]), files, nil
 }
 
-// Unlisted returns the non-test Go files of the binary's packages and the Python bridge files that are not in the list,
+// Unlisted returns the non-test Go files of the binary's packages (and the gate's test files) and the Python bridge files that are not in the list,
 // so a new core file cannot slip in unreviewed.  internal/testutil is test support and is excluded.
 func Unlisted(root string) ([]string, error) {
-	listed, err := ReadList(root)
+	listed, err := ListedFiles(root)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +384,8 @@ func Unlisted(root string) ([]string, error) {
 				}
 				return nil
 			}
-			isGo := strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go")
+			// the gate's own tests (corpus, oracle, fuzz) enforce the control: weakening one weakens the control
+			isGo := strings.HasSuffix(rel, ".go") && (!strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/gate/"))
 			isBridge := strings.HasPrefix(rel, "python/") && strings.HasSuffix(rel, ".py")
 			if (isGo || isBridge) && !in[rel] {
 				missing = append(missing, rel)

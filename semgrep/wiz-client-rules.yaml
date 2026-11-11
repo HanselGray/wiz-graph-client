@@ -144,3 +144,43 @@ rules:
       - pattern: from http import $X
     paths:
       include: ["**/python/bridge.py"]
+
+  # ---- old shim (python/wrapper.py), the review the fix: rules that apply to it and are expected to stay at zero hits ----
+  - id: wizclient-shim-no-token-in-output
+    languages: [python]
+    severity: ERROR
+    message: the control, a token or the cache contents must never be printed, exited with, raised or formatted into output.
+    pattern-either:
+      - pattern: print(..., get_access_token(...), ...)
+      - pattern: print(..., _load_cache(...), ...)
+      - pattern: print(..., $C["access_token"], ...)
+      - pattern: print(..., $C["refresh_token"], ...)
+      - pattern: print(..., $C.get("access_token"), ...)
+      - pattern: print(..., $C.get("refresh_token"), ...)
+      - pattern: sys.exit(..., get_access_token(...), ...)
+      - pattern: raise SystemExit(..., get_access_token(...), ...)
+      - pattern: f"...{get_access_token(...)}..."
+      - pattern: f"...{$C["access_token"]}..."
+      - pattern: f"...{$C["refresh_token"]}..."
+    paths:
+      include: ["**/python/wrapper.py"]
+
+  - id: wizclient-shim-no-direct-http
+    languages: [python]
+    severity: ERROR
+    message: the control, the shim sends nothing itself and imports no HTTP client; every request goes through bridge and the binary.
+    pattern-either:
+      - pattern: requests.$M(...)
+      - pattern: $S.post(...)
+      - pattern: urllib.request.urlopen(...)
+      - pattern: http.client.$C(...)
+      - pattern: import requests
+      - pattern: import socket
+      - pattern: import ssl
+      - pattern: import urllib3
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: os.system(...)
+      - pattern: subprocess.$F(...)
+    paths:
+      include: ["**/python/wrapper.py"]

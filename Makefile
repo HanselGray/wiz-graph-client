@@ -26,8 +26,11 @@ ORIG_GOFLAGS := $(GOFLAGS)
 export GOTOOLCHAIN ?= auto
 export GOFLAGS     := -mod=readonly
 export GOPRIVATE   := git.example.com/*
+# The module proxy is pinned, not inherited: no "direct", no mirror or other proxy, whatever the environment or `go env -w` says.
+export GOPROXY     := https://proxy.golang.org
 export CGO_ENABLED := 0
-unexport GONOSUMDB GONOSUMCHECK GOINSECURE
+# GONOSUMDB, GONOSUMCHECK, GOINSECURE and GOSUMDB are deliberately neither exported nor unexported here: scripts/guard.sh
+# reads their effective values through `go env` (which includes `go env -w` settings) and refuses the build.
 
 STATICCHECK_VERSION := v0.8.2
 GOSEC_VERSION       := v2.30.0
@@ -39,10 +42,7 @@ all: build
 
 # (2): refuse a build environment that weakens the checksum database or the module source.
 guard:
-	@if [ -n "$$GONOSUMDB$$GONOSUMCHECK$$GOINSECURE" ] || [[ "$(ORIG_GOFLAGS)" == *-insecure* ]]; then \
-	  echo "refusing to build: GONOSUMDB, GONOSUMCHECK, GOINSECURE and GOFLAGS=-insecure are forbidden"; exit 1; fi
-	@if [ -n "$$GOSUMDB" ] && [ "$$GOSUMDB" != "sum.golang.org" ]; then echo "refusing to build: GOSUMDB must be sum.golang.org"; exit 1; fi
-	@if [ "$$GOTOOLCHAIN" = "local" ]; then echo "refusing to build: GOTOOLCHAIN=local is not used for releases"; exit 1; fi
+	@GUARD_ORIG_GOFLAGS='$(ORIG_GOFLAGS)' scripts/guard.sh
 
 verify: guard
 	go mod verify

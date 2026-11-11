@@ -1,0 +1,11 @@
+# The the control differential oracle: graphql-core, one exact 3.2.x, test-only (never a runtime dependency; bridge.py,
+# wrapper.py and the binary never import it).  Install with scripts/oracle-install.sh, which runs
+#   pip install --require-hashes --no-deps --only-binary=:all: -r tools/oracle/requirements.txt
+# into a fresh virtual environment OUTSIDE the module tree.  graphql-core 3.2.13 requires Python >=3.10 and declares one
+# dependency, `typing-extensions; python_version < "3.10"`, which never applies there, so --no-deps loses nothing.
+#
+# Release 3.2.13 was uploaded to PyPI on 2026-09-27 (more than 14 days before adoption; 3.2.14 of 2026-11-06 is younger
+# and was not chosen).  The sha256 below is the wheel's, taken from https://pypi.org/pypi/graphql-core/3.2.13/json on
+# 2026-11-11 and compared with the file that pip downloaded.  A version change needs the control (7) provenance check.
+graphql-core==3.2.13 \
+    --hash=sha256:b0eb04f2c31556b2310a77c8fb53c74e8b56570f8fea594d89c6ef7827dbb497

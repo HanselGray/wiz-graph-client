@@ -14,6 +14,7 @@ import (
 	"flag"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,12 @@ commands:
 var hardening = config.Hardening
 
 func main() {
+	// first statement of main, before the environment check and any other work.  Limit, measured by
+	// internal/config TestSetTracebackNoneCannotLowerTheDefaultLevel on go1.27.4: debug.SetTraceback only RAISES the
+	// level (the runtime ORs in the level implied by GOTRACEBACK, "single" when it is unset), so with the variable unset
+	// this call does not remove the goroutine dump that the runtime prints for an unrecoverable fault.  It is kept because
+	// requires it, costs nothing, and takes effect if the runtime ever lets it lower the level.
+	debug.SetTraceback("none")
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 

@@ -1,17 +1,24 @@
 # Security-critical files of wiz-graph-client.
 #
-# One repository-relative path per line; '#' starts a comment.  The approval record of a gate binds to the sha256 over
-# these files (go run ./tools/repocheck hash).  Reproduce with coreutils:
-#   grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | xargs sha256sum | sha256sum
-# A change to ANY listed file changes the hash and needs a new differential review.  TestEveryCoreFileIsListed fails when
-# a non-test Go file under cmd/, internal/ (except internal/testutil), tools/ or a Python file under python/ is missing.
-# The approved hash lives in security/hash-record.txt, which the USER commits after review; the
-# author of this code never creates it.
+# One repository-relative path per line; '#' starts a comment.  A line ending in "/" stands for every regular file below that
+# directory (so a corpus is bound file by file).  The approval record of a gate binds to the sha256 over these files
+# (go run ./tools/repocheck hash).  Reproduce with coreutils:
+#   grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | while read p; do case "$p" in */) find "$p" -type f -not -path '*/__pycache__/*';; *) echo "$p";; esac; done | LC_ALL=C sort -u | xargs sha256sum | sha256sum
+# A change to ANY listed file changes the hash and needs a new differential review.  TestEveryCoreFileIsListed fails when a
+# non-test Go file under cmd/, internal/ (except internal/testutil), tools/, a Python file under python/, or a test file of
+# internal/gate is missing.
+# The approved hash lives in security/hash-record.txt, which the USER commits after review; the author of
+# this code never creates it.
+#
+# as amended 2026-11-11: the list also holds the files that ENFORCE an R-number, because weakening one of them weakens the
+# control without touching production code.
 
-# Build rules, dependency pins and the module allowlist
+# Build rules, dependency pins, the control build-environment guard and the control build line
 go.mod
 go.sum
 Makefile
+scripts/guard.sh
+scripts/guard-selftest.sh
 
 # The Go binary and its packages
 cmd/wiz/main.go
@@ -31,16 +38,39 @@ internal/transport/transport.go
 internal/gate/gate.go
 internal/bridge/bridge.go
 internal/version/version.go
-internal/repocheck/repocheck.go
 
-# The repository-level controls themselves
-tools/repocheck/main.go
+# Enforcement of the R-numbers: the gate tests (corpus, oracle, fuzz, old documents, differential dump), the repository
+# enforcement tests and tooling (the control static tests, seeded typosquat negatives, godebug check, build guard test,
+# the control hash test), the traceback test
+internal/gate/gate_test.go
+internal/gate/oracle_test.go
+internal/gate/fuzz_test.go
+internal/gate/old_test.go
+internal/gate/diffdump_test.go
+internal/repocheck/
+tools/repocheck/
+internal/config/traceback_test.go
 
-# The Python bridge and the old shim
+# The Python bridge and the old shim and their tests
 python/embed.go
 python/bridge.py
 python/wrapper.py
+python/tests/
 
-# The evidence corpora a reader must not see weakened silently
-testdata/gate/cases.json
+# Security fixture tables and corpora: gate corpora, URL allowlist, gateway cases, old-message and
+# old-document fixtures, and the committed fuzz corpora of every the control target (Go keeps them beside the package)
+testdata/gate/
+testdata/config/
+testdata/transport/
+testdata/old/
 testdata/old-exit-messages.json
+internal/gate/testdata/fuzz/
+internal/strictjson/testdata/fuzz/
+internal/bridge/testdata/fuzz/
+
+# Semgrep rules and their bad-code fixtures, the oracle pin and the scripts that run them
+semgrep/
+scripts/semgrep-selftest.sh
+scripts/differential-gate.py
+scripts/oracle-install.sh
+tools/oracle/requirements.txt

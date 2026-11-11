@@ -142,11 +142,13 @@ func TestHashIsStableAndChangesWithAnyListedFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(ListFile, "# comment\n\nb.txt\na.txt\n")
+	write(ListFile, "# comment\n\nb.txt\na.txt\ncorpus/\n")
+	write("corpus/one", "1")
+	write("corpus/sub/two", "2")
 	write("a.txt", "A")
 	write("b.txt", "B")
 	h1, files, err := Hash(dir)
-	if err != nil || len(files) != 2 || files[0] != "a.txt" {
+	if err != nil || len(files) != 4 || files[0] != "a.txt" || files[3] != "corpus/sub/two" {
 		t.Fatalf("%v %v", files, err)
 	}
 	if h2, _, _ := Hash(dir); h2 != h1 {
@@ -157,17 +159,28 @@ func TestHashIsStableAndChangesWithAnyListedFile(t *testing.T) {
 		t.Fatal("a content change did not change the hash")
 	}
 	write("a.txt", "A")
+	write("corpus/three", "3") // a file added to a listed directory is bound too
+	if h3b, _, _ := Hash(dir); h3b == h1 {
+		t.Fatal("a file added to a listed directory did not change the hash")
+	}
+	_ = os.Remove(filepath.Join(dir, "corpus", "three"))
 	write(ListFile, "a.txt\n")
 	if h4, _, _ := Hash(dir); h4 == h1 {
 		t.Fatal("a change of the list did not change the hash")
 	}
 	// the documented coreutils recipe gives the same value
-	write(ListFile, "b.txt\na.txt\n")
+	write(ListFile, "b.txt\na.txt\ncorpus/\n")
 	h5, _, _ := Hash(dir)
-	cmd := exec.Command("bash", "-c", "grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1")
+	cmd := exec.Command("bash", "-c", "grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | while read p; do case \"$p\" in */) find \"$p\" -type f -not -path '*/__pycache__/*';; *) echo \"$p\";; esac; done | LC_ALL=C sort -u | xargs sha256sum | sha256sum | cut -d' ' -f1")
 	cmd.Dir = dir
 	if out, err := cmd.Output(); err == nil && strings.TrimSpace(string(out)) != h5 {
 		t.Fatalf("coreutils recipe %q differs from %q", out, h5)
+	}
+	// a listed directory with no files is an error (an emptied corpus must not pass silently)
+	_ = os.MkdirAll(filepath.Join(dir, "emptydir"), 0o755)
+	write(ListFile, "a.txt\nemptydir/\n")
+	if _, _, err := Hash(dir); err == nil {
+		t.Fatal("an empty listed directory must fail")
 	}
 	// a missing listed file, an escaping path, a duplicate are errors
 	write(ListFile, "a.txt\nmissing.txt\n")

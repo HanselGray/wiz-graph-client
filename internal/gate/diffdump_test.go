@@ -177,6 +177,21 @@ func TestDumpDifferentialCorpus(t *testing.T) {
 		emit("old", d.Text)
 		seeds = append(seeds, d.Text)
 	}
+	if extra := os.Getenv("WIZ_DIFF_EXTRA_JSONL"); extra != "" { // lines of {"doc": "..."}, for example another corpus
+		fh, err := os.Open(extra)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sc := bufio.NewScanner(fh)
+		sc.Buffer(make([]byte, 1<<20), 1<<24)
+		for sc.Scan() {
+			var rec struct{ Doc string }
+			if json.Unmarshal(sc.Bytes(), &rec) == nil {
+				emit("extra", rec.Doc)
+			}
+		}
+		fh.Close()
+	}
 	if dir := os.Getenv("WIZ_DIFF_FUZZ_CORPUS"); dir != "" {
 		for _, s := range readFuzzCorpus(t, dir) {
 			emit("fuzz", s)
