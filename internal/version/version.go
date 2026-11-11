@@ -29,9 +29,13 @@ type Info struct {
 
 // Read assembles Info from debug.ReadBuildInfo.
 func Read() Info {
+	bi, ok := debug.ReadBuildInfo()
+	return fromBuildInfo(bi, ok)
+}
+
+func fromBuildInfo(bi *debug.BuildInfo, ok bool) Info {
 	in := Info{Version: Version, Revision: "unknown", Modified: "unknown", GoVersion: runtime.Version(),
 		GoOS: runtime.GOOS, GoArch: runtime.GOARCH, CGOEnabled: "unknown"}
-	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return in
 	}

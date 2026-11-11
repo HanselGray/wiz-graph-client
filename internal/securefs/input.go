@@ -63,7 +63,7 @@ func ReadInputFile(path, allowedRoot string, forbidden []string, maxBytes int64)
 		return nil, refuse("input file cannot be opened: " + p(path))
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	fi, err := fstat(f)
 	if err != nil {
 		return nil, refuse("input file cannot be read: " + p(path))
 	}

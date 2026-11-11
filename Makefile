@@ -71,12 +71,12 @@ fuzz: guard
 
 static: vet build
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
-	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet ./...
+	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet -exclude-dir=semgrep ./...
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -mode=binary bin/wiz
 
 pytest:
-	cd python/tests && PYTHONDONTWRITEBYTECODE=1 python3 -I -m unittest discover -s . -p 'test-*.py' -v
+	PYTHONDONTWRITEBYTECODE=1 python3 -I python/tests/run-tests.py -v < /dev/null
 
 hash:
 	go run ./tools/repocheck hash

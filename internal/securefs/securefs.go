@@ -52,6 +52,10 @@ const (
 	oNonblock    = syscall.O_NONBLOCK
 )
 
+// fstat is the descriptor check (fstat on the OPEN file).  It is a variable only so that tests in this package can prove that
+// a failing fstat is a refusal, never a pass.
+var fstat = func(f *os.File) (fs.FileInfo, error) { return f.Stat() }
+
 // geteuid is the only identity source, so tests in this package can fake a different owner.
 var geteuid = os.Geteuid
 
@@ -118,7 +122,7 @@ func OpenDir(path string, policy DirPolicy, create bool) (*Dir, error) {
 		}
 		return nil, refuse("cannot open directory " + p(abs) + ": " + sanitize.Short(errText(err)))
 	}
-	fi, err := f.Stat()
+	fi, err := fstat(f)
 	if err != nil {
 		_ = f.Close()
 		return nil, refuse("cannot stat directory " + p(abs))
@@ -206,7 +210,7 @@ func (d *Dir) ReadFile(name string, maxBytes int64, what string) (data []byte, f
 		return nil, false, refuse("cannot open " + what + " " + p(name) + ": " + sanitize.Short(errText(err)))
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	fi, err := fstat(f)
 	if err != nil {
 		return nil, false, refuse("cannot stat " + what + " " + p(name))
 	}
@@ -256,7 +260,7 @@ func (d *Dir) WriteFile(name string, data []byte, what string) error {
 			_ = d.root.Remove(tmp)
 		}
 	}()
-	fi, err := f.Stat()
+	fi, err := fstat(f)
 	if err == nil {
 		err = checkOwnerMode(fi, "temp file", tmp, 0o077, false)
 	}
@@ -346,7 +350,7 @@ func (d *Dir) Lock(ctx context.Context, name string, timeout time.Duration) (fun
 	if err != nil {
 		return nil, wrapWrite(err, "lock file", name)
 	}
-	fi, err := f.Stat()
+	fi, err := fstat(f)
 	if err == nil {
 		err = checkOwnerMode(fi, "lock file", name, 0o077, false)
 	}
