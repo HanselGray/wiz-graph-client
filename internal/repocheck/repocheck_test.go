@@ -198,6 +198,8 @@ func TestHashIsStableAndChangesWithAnyListedFile(t *testing.T) {
 	}
 }
 
+// Since the the fix inversion every file under cmd/, internal/, python/ and tools/ that is not data must be listed: test files,
+// test support and Python tests are reported like production code.  (buildenv_test.go has the wider table.)
 func TestUnlistedFindsANewCoreFile(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(dir, "internal", "x"), 0o755)
@@ -208,7 +210,8 @@ func TestUnlistedFindsANewCoreFile(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(dir, f), nil, 0o644)
 	}
 	missing, err := Unlisted(dir)
-	if err != nil || len(missing) != 2 || missing[0] != "internal/x/b.go" || missing[1] != "python/bridge.py" {
+	want := "internal/testutil/t.go,internal/x/b.go,internal/x/b_test.go,python/tests/test-a.py,python/bridge.py"
+	if err != nil || strings.Join(missing, ",") != want {
 		t.Fatalf("%v %v", missing, err)
 	}
 }

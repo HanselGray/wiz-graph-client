@@ -358,8 +358,24 @@ func Hash(root string) (string, []string, error) {
 	return hex.EncodeToString(total[:]), files, nil
 }
 
-// Unlisted returns the non-test Go files of the binary's packages (and the gate's test files) and the Python bridge files that are not in the list,
-// so a new core file cannot slip in unreviewed.  internal/testutil is test support and is excluded.
+// walkDirs are the directories whose every file is code or code-adjacent: a file there that is not on the list is not bound by
+// the control hash.  Data lives in directories named testdata (the go command ignores them) or in __pycache__.
+var walkDirs = []string{"cmd", "internal", "python", "tools"}
+
+// buildExts are the file extensions the go command compiles, assembles, links or hands to a C toolchain.  Outside walkDirs a
+// file with one of them is a build input that the hash would not see (a .syso, for one, links into the binary without any
+// declaration in a Go file; the fix), so it must be on the list too.
+var buildExts = map[string]bool{
+	".go": true, ".s": true, ".S": true, ".sx": true, ".syso": true, ".c": true, ".h": true, ".cc": true, ".cpp": true, ".cxx": true,
+	".hh": true, ".hpp": true, ".hxx": true, ".m": true, ".f": true, ".F": true, ".for": true, ".f90": true, ".swig": true, ".swigcxx": true,
+	".rc": true,
+}
+
+// Unlisted returns the files that the control hash does not bind and should.  The rule is inverted since the fix: under cmd/, internal/,
+// python/ and tools/ EVERY file that is not data must be on the list, whatever its extension or type (a symlink, a FIFO or a
+// .syso is reported like a .go file); outside those directories every file the go command can build (buildExts) must be on the
+// list.  Data is a directory named testdata (the go command never builds it) or __pycache__, and the .git directory.
+// Only a listed file or a file inside a listed directory counts as listed.
 func Unlisted(root string) ([]string, error) {
 	listed, err := ListedFiles(root)
 	if err != nil {
@@ -369,35 +385,129 @@ func Unlisted(root string) ([]string, error) {
 	for _, l := range listed {
 		in[l] = true
 	}
+	isWalk := func(rel string) bool {
+		first, _, _ := strings.Cut(rel, "/")
+		for _, d := range walkDirs {
+			if first == d {
+				return true
+			}
+		}
+		return false
+	}
 	var missing []string
-	walkDirs := []string{"cmd", "internal", "python", "tools"}
-	for _, d := range walkDirs {
-		err := filepath.WalkDir(filepath.Join(root, d), func(p string, e fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			rel, _ := filepath.Rel(root, p)
-			rel = filepath.ToSlash(rel)
-			if e.IsDir() {
-				if rel == "internal/testutil" || strings.HasSuffix(rel, "/testdata") || strings.HasSuffix(rel, "/tests") || strings.HasSuffix(rel, "__pycache__") {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			// the gate's own tests (corpus, oracle, fuzz) enforce the control: weakening one weakens the control
-			isGo := strings.HasSuffix(rel, ".go") && (!strings.HasSuffix(rel, "_test.go") || strings.HasPrefix(rel, "internal/gate/"))
-			isBridge := strings.HasPrefix(rel, "python/") && strings.HasSuffix(rel, ".py")
-			if (isGo || isBridge) && !in[rel] {
-				missing = append(missing, rel)
+	err = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		if e.IsDir() {
+			if rel == ".git" || e.Name() == "testdata" || e.Name() == "__pycache__" {
+				return fs.SkipDir
 			}
 			return nil
-		})
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
 		}
+		if rel == ".git" { // a worktree's .git is a file
+			return nil
+		}
+		if in[rel] {
+			return nil
+		}
+		if isWalk(rel) || buildExts[filepath.Ext(rel)] {
+			missing = append(missing, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Strings(missing)
 	return missing, nil
+}
+
+// SubstitutionFiles returns the files and directories in the repository that make the go command compile different source than
+// go.mod, go.sum and the control hash describe: go.work and go.work.sum anywhere in the tree (a workspace file can
+// replace any module), and any directory named vendor (plain `go build`, `go test` and `go vet` use it automatically).  The
+// .git directory is not searched.
+func SubstitutionFiles(root string) ([]string, error) {
+	var found []string
+	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		if e.IsDir() && rel == ".git" {
+			return fs.SkipDir
+		}
+		switch e.Name() {
+		case "go.work", "go.work.sum":
+			found = append(found, rel)
+		case "vendor":
+			if e.IsDir() {
+				found = append(found, rel+"/")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(found)
+	return found, nil
+}
+
+// refusedFlags are GOFLAGS entries that change what the go command compiles or from where it reads it: a workspace-free
+// build must not be told to overlay files, run a wrapper around the compiler, read another module file or package directory,
+// or fetch modules unverified.
+var refusedFlags = map[string]bool{
+	"-overlay": true, "-toolexec": true, "-modfile": true, "-pkgdir": true, "-insecure": true,
+}
+
+// BuildEnvProblems judges the effective go settings of the current run, as `go env -json` prints them (that includes values
+// set with `go env -w`), and returns one message per setting that can make the toolchain compile code other than the code
+// the control hash and go.sum describe.  derivedGOROOT is what the go command reports as GOROOT when neither the GOROOT variable
+// nor the GOENV file is consulted (`env -u GOROOT GOENV=off go env GOROOT`): any other effective GOROOT replaces the
+// standard library and the compiler (the fix follow-up, reproduced).  scripts/guard.sh applies the same rules to `make`.
+func BuildEnvProblems(eff map[string]string, derivedGOROOT string) []string {
+	var bad []string
+	if w := eff["GOWORK"]; w != "" && w != "off" {
+		bad = append(bad, "GOWORK is "+w+": a go.work file replaces modules without touching go.mod, go.sum or the hash; use GOWORK=off")
+	}
+	if g := eff["GOROOT"]; g != derivedGOROOT {
+		bad = append(bad, "GOROOT is "+g+", not the toolchain's own "+derivedGOROOT+": a different GOROOT supplies a different standard library and compiler; unset GOROOT (and remove it from the GOENV file)")
+	}
+	if c := eff["GOCACHEPROG"]; c != "" {
+		bad = append(bad, "GOCACHEPROG is "+c+": an external cache program can return any object for any compile; unset it")
+	}
+	if x := eff["GOEXPERIMENT"]; x != "" {
+		bad = append(bad, "GOEXPERIMENT is "+x+": it selects other runtime and library code; unset it")
+	}
+	switch m := eff["GO111MODULE"]; m {
+	case "", "on", "auto":
+	default:
+		bad = append(bad, "GO111MODULE is "+m+": outside module mode go.mod and go.sum are not consulted")
+	}
+	if t := eff["GOTOOLCHAIN"]; strings.Contains(t, "path") {
+		bad = append(bad, "GOTOOLCHAIN is "+t+": a toolchain found on PATH is not downloaded from the checksum-verified proxy")
+	}
+	for _, f := range strings.Fields(eff["GOFLAGS"]) {
+		name, val, _ := strings.Cut(f, "=")
+		name = "-" + strings.TrimLeft(name, "-")
+		switch {
+		case refusedFlags[name]:
+			bad = append(bad, "GOFLAGS contains "+f+": it changes what the go command builds or fetches")
+		case name == "-mod" && val != "readonly":
+			bad = append(bad, "GOFLAGS contains "+f+": only -mod=readonly is accepted (-mod=mod rewrites go.mod, -mod=vendor reads vendor/)")
+		}
+	}
+	return bad
 }
 
 // ReadApproved returns the approved hash, or found=false when the file does not exist yet (the phase has not been

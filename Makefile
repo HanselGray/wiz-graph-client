@@ -1,7 +1,7 @@
 # wiz-graph-client build rules.  Every target is read-only except `build` (writes ./bin/wiz-graph-client) and
 # `install` (writes ~/.wiz/bin/wiz-graph-client).  Nothing here talks to Wiz.
 #
-#   make verify     go mod verify, module allowlist, toolchain minimum, environment guards
+#   make verify     go mod verify, module allowlist, repository tree (no go.work, no vendor/, every file hashed), toolchain minimum, environment guards
 #   make build      verify, then CGO_ENABLED=0 go build -trimpath ... -o bin/wiz-graph-client
 #   make test       go test ./... (offline; fake servers on loopback)
 #   make fuzz       go test -fuzz on the gate, the strict JSON reader and the bridge decoder (FUZZTIME, default 100000x)
@@ -23,14 +23,19 @@ GATE_FUZZTIME ?= 100000x
 
 # / the control: modules only from the public proxy with the checksum database on; own module path is the only GOPRIVATE entry.
 ORIG_GOFLAGS := $(GOFLAGS)
+ORIG_GOWORK  := $(GOWORK)
 export GOTOOLCHAIN ?= auto
 export GOFLAGS     := -mod=readonly
+# the fix: a go.work file (in this directory, a parent, or named by GOWORK) can replace any module without touching go.mod, go.sum
+# or the control hash.  Workspace mode is off for every target; scripts/guard.sh also refuses a hostile or implied workspace.
+export GOWORK      := off
 export GOPRIVATE   := git.example.com/*
 # The module proxy is pinned, not inherited: no "direct", no mirror or other proxy, whatever the environment or `go env -w` says.
 export GOPROXY     := https://proxy.golang.org
 export CGO_ENABLED := 0
 # GONOSUMDB, GONOSUMCHECK, GOINSECURE and GOSUMDB are deliberately neither exported nor unexported here: scripts/guard.sh
-# reads their effective values through `go env` (which includes `go env -w` settings) and refuses the build.
+# reads their effective values through `go env` (which includes `go env -w` settings) and refuses the build.  The same holds for
+# GOROOT, GOCACHEPROG, GOEXPERIMENT and GO111MODULE: they cannot be pinned to "empty", so the guard refuses them.
 
 STATICCHECK_VERSION := v0.8.2
 GOSEC_VERSION       := v2.30.0
@@ -42,11 +47,12 @@ all: build
 
 # (2): refuse a build environment that weakens the checksum database or the module source.
 guard:
-	@GUARD_ORIG_GOFLAGS='$(ORIG_GOFLAGS)' scripts/guard.sh
+	@GUARD_ORIG_GOFLAGS='$(ORIG_GOFLAGS)' GUARD_ORIG_GOWORK='$(ORIG_GOWORK)' scripts/guard.sh
 
 verify: guard
 	go mod verify
 	go run ./tools/repocheck modules
+	go run ./tools/repocheck tree
 	go run ./tools/repocheck toolchain "$$(go env GOVERSION)"
 
 build: verify

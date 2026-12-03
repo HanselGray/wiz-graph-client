@@ -3,6 +3,9 @@
 //
 //	go run ./tools/repocheck modules   fails on any go.mod or go.sum line outside the allowlist (exit 1)
 //	go run ./tools/repocheck toolchain <go version>  fails below go1.27.4 / go1.26.11
+//	go run ./tools/repocheck tree      fails on go.work, go.work.sum or a vendor/ directory anywhere in the repository, on any
+//	                                   file the control hash does not bind under cmd/, internal/, python/ or tools/, and on any
+//	                                   buildable file (.go .s .syso .c ...) elsewhere that is not listed (exit 1; the fix, the fix, the fix)
 //	go run ./tools/repocheck hash      prints the security-critical hash and the files it covers
 //	go run ./tools/repocheck approved  compares it with security/hash-record.txt (exit 1 on mismatch, 3 when none yet)
 //
@@ -27,7 +30,7 @@ func root() string {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck <modules|hash|approved> [repo root]")
+		fmt.Fprintln(os.Stderr, "usage: repocheck <modules|tree|hash|approved> [repo root]")
 		os.Exit(2)
 	}
 	r := root()
@@ -47,6 +50,23 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("module allowlist: ok")
+	case "tree":
+		subst, err1 := repocheck.SubstitutionFiles(r)
+		unlisted, err2 := repocheck.Unlisted(r)
+		if err1 != nil || err2 != nil {
+			fmt.Fprintln(os.Stderr, "cannot scan the repository:", err1, err2)
+			os.Exit(2)
+		}
+		for _, f := range subst {
+			fmt.Println("VIOLATION:", f, "makes the go command compile other source than go.mod and go.sum describe; remove it")
+		}
+		for _, f := range unlisted {
+			fmt.Println("VIOLATION:", f, "is not covered by the control hash (add it to SECURITY-CRITICAL.txt, or remove it)")
+		}
+		if len(subst)+len(unlisted) > 0 {
+			os.Exit(1)
+		}
+		fmt.Println("repository tree: no workspace file, no vendor directory, every non-data file bound by the hash")
 	case "toolchain":
 		if len(os.Args) < 3 || !repocheck.ToolchainOK(os.Args[2]) {
 			fmt.Fprintln(os.Stderr, "the Go toolchain must be go1.27.4 or later (or go1.26.11 or later), not", os.Args[len(os.Args)-1])
