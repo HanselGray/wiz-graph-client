@@ -97,6 +97,9 @@ func WizQueryDir(t testing.TB) string {
 	if !filepath.IsAbs(dir) {
 		t.Fatalf("wrapper_DIR must be an absolute path, got %q (cross-root tests do not skip)", dir)
 	}
+	// #nosec G703 -- fp-check: test-only helper (package testutil is not linked into the binary, and an RT5 test asserts that).  The path is the
+	// test runner's own wrapper_DIR or the sibling directory of this repository, was just required to be absolute, and is only stat'ed, never
+	// opened, written or passed to a shell; a hostile value can only make the test fail.
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		t.Fatalf("the wrapper directory %s does not exist: set wrapper_DIR to its absolute path (cross-root tests fail, they do not skip)", dir)
 	}
@@ -109,6 +112,9 @@ func LogWizQueryEvidence(t testing.TB, dir string) {
 	t.Helper()
 	tool := filepath.Join(dir, "tools", "r39-hash.py")
 	run := func(args ...string) string {
+		// #nosec G204 -- fp-check: test-only helper, never linked into the binary.  The program is the fixed name python3 with -I, the script is
+		// <dir>/tools/r39-hash.py of the directory the test is already pointed at, and the other arguments are the literals passed above plus --dir
+		// and that same directory; no shell is involved, and the output is only logged as evidence.
 		out, err := exec.Command("python3", append([]string{"-I", tool}, append(args, "--dir", dir)...)...).Output()
 		if err != nil {
 			return "(" + err.Error() + ")"

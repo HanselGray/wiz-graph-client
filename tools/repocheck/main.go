@@ -143,7 +143,10 @@ func main() {
 			os.Exit(2)
 		}
 		if os.Args[1] == "bridge-pins" {
-			os.Stdout.Write(want)
+			if _, err := os.Stdout.Write(want); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(2)
+			}
 			break
 		}
 		have, err := repocheck.ReadRepoFile(r, "security/bridge-pins.txt")

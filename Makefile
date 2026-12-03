@@ -1,5 +1,5 @@
 # wiz-graph-client build rules.  Every target is read-only except `build` (writes ./bin/wiz-graph-client) and
-# `install` (writes ~/.wiz/bin/wiz-graph-client).  Nothing here talks to Wiz.
+# `install` (writes ~/.wiz/bin/wiz-graph-client, from the signed release only).  Nothing here talks to Wiz.
 # The Python bridge is NOT in this repository: it lives in ../wrapper; this binary pins it.
 #
 #   make verify     go mod verify, module allowlist, repository tree (no go.work, no vendor/, every file hashed), toolchain minimum, environment guards
@@ -17,7 +17,8 @@
 #   make bridge-pins     regenerate security/bridge-pins.txt from the wrapper directory (it must be path-clean); then rebuild
 #   make bridge-pins-check  the committed pins equal the three bridge files and the fixture copy in the wrapper directory
 #   make hash       the control security-critical hash;  make approved  compares it with security/hash-record.txt
-#   make install    copy bin/wiz-graph-client to ~/.wiz/bin/wiz-graph-client (0700 directory, 0755 file); no bridge file is installed
+#   make install    copy bin/release/<binary of the manifest> to ~/.wiz/bin/wiz-graph-client (0700 directory, 0755 file) ONLY if its sha256 equals the
+#                   manifest's binary-sha256 and the manifest's target is this host; otherwise refuse.  No host-build path; no bridge file is installed
 #
 # Tool versions are pinned here and are NOT in go.mod: the tools are fetched with `go run <tool>@<version>` from
 # proxy.golang.org (checksum database on) and are never linked into the binary.
@@ -137,10 +138,30 @@ hash:
 approved:
 	go run ./tools/repocheck approved
 
-install: build
-	install -d -m 0700 $$HOME/.wiz $$HOME/.wiz/bin
-	install -m 0755 bin/wiz-graph-client $$HOME/.wiz/bin/wiz-graph-client
-	$$HOME/.wiz/bin/wiz-graph-client version | head -3
+#-06: the installed file is the signed file.  `install` has no host-build path: it copies bin/release/<binary named in the manifest> only after that
+# file's sha256 equals the manifest's binary-sha256 and the manifest's target is this host's platform, copies it beside the destination, checks the copy
+# again (a swap between the check and the copy is caught; a failed copy is moved aside to .refused, never installed) and then renames it into place.
+# Any mismatch refuses and installs nothing.  Run `make release` (and commit the manifest) first.
+install: guard
+	@set -e; m=security/release-manifest.txt; \
+	want="$$(awk '$$1 == "binary-sha256:" { print $$2 }' $$m)"; name="$$(awk '$$1 == "binary:" { print $$2 }' $$m)"; target="$$(awk '$$1 == "target:" { print $$2 }' $$m)"; \
+	case "$$want" in [0-9a-f][0-9a-f]*) test "$${#want}" = 64 || want="";; *) want="";; esac; \
+	case "$$name" in ""|*/*|.*) name="";; esac; \
+	[ -n "$$want" ] && [ -n "$$name" ] || { echo "install: REFUSED: $$m has no usable binary and binary-sha256 lines; run make release"; exit 1; }; \
+	host="$$(go env GOOS)/$$(go env GOARCH)"; \
+	[ "$$target" = "$$host" ] || { echo "install: REFUSED: the manifest signs a $$target binary, this host is $$host"; exit 1; }; \
+	f="bin/release/$$name"; \
+	{ [ -f "$$f" ] && [ ! -L "$$f" ]; } || { echo "install: REFUSED: no regular file $$f; run make release"; exit 1; }; \
+	got="$$(sha256sum "$$f" | awk '{ print $$1 }')"; \
+	[ "$$got" = "$$want" ] || { echo "install: REFUSED: $$f has sha256 $$got, the manifest signs $$want"; exit 1; }; \
+	dest="$$HOME/.wiz/bin/wiz-graph-client"; \
+	install -d -m 0700 "$$HOME/.wiz" "$$HOME/.wiz/bin"; \
+	install -m 0755 "$$f" "$$dest.new"; \
+	got="$$(sha256sum "$$dest.new" | awk '{ print $$1 }')"; \
+	[ "$$got" = "$$want" ] || { mv "$$dest.new" "$$dest.refused"; echo "install: REFUSED: the copy has sha256 $$got, the manifest signs $$want; nothing installed (copy kept as $$dest.refused)"; exit 1; }; \
+	mv "$$dest.new" "$$dest"; \
+	echo "install: $$dest is $$name, sha256 $$want (the signed release)"; \
+	"$$dest" version | head -3
 
 clean:
 	rm -rf bin
