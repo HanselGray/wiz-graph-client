@@ -25,7 +25,7 @@
 #               proxy), and GOFLAGS containing -overlay, -toolexec, -pkgdir or -mod=vendor (besides -insecure, -mod=mod, -modfile).
 #           Not refused, by design: GOCACHE and GOMODCACHE.  `make verify` runs `go mod verify`, which compares the extracted
 #           modules with go.sum, and TestTheModuleCacheMatchesGoSum does the same for a plain `go test`.  A poisoned GOCACHE
-#           (planted action and output entries) cannot be detected from here; release builds should use a fresh GOCACHE.
+#           (planted action and output entries) cannot be detected from here; `make release` (scripts/release.sh) builds in a container whose GOCACHE is an empty tmpfs.
 # Run it through `make guard`: the Makefile exports GOWORK=off, and a direct run without that export is refused for GOWORK.
 # Output: one "refusing to build:" line per problem on stderr, exit status 1; on success one line per setting on stdout.
 # Read-only.  Requires `go` on PATH.

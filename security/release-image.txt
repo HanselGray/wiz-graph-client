@@ -1,0 +1,27 @@
+# The container that builds the release binary.  scripts/release.sh reads this file; `go run ./tools/repocheck release-pin`
+# (part of `make verify`) refuses a tag, a registry other than our mirror, a short digest, and a Go that is not the go.mod toolchain.
+# Format: "key: value", every key exactly once.  Changing this file changes the control hash and needs a review.
+#
+# Source: Chainguard "go" from the paid org example.com (the example.tech org has no go image), tag 1.27.4-r0 on 2026-12-03,
+# pulled through the aggregated remote example-shared-docker-virtual (example-shared-docker-remote-cgr-example).  The tag is recorded for the
+# reader only; it is never used to pull.  image is the linux/amd64 PLATFORM manifest, so the bytes that run are the bytes pinned.
+# index-digest is the multi-arch index that 1.27.4-r0 pointed at on that day; config-digest is the image config.
+#
+# Checks made when this pin was set (2026-12-03):
+#   digest      the manifest, the index and every layer and config blob were re-hashed after download and matched their digests
+#   go          `go version` in the image prints go1.27.4 linux/amd64; the image's own GOTOOLCHAIN=local is overridden by the build
+#   cosign      cosign v3.1.6 verified the .sig of the image manifest and of the index, taken from the mirror cache, against
+#               --certificate-oidc-issuer https://issuer.enforce.dev --certificate-identity-regexp 'https://issuer.enforce.dev/.+'
+#               (Chainguard's documented identity for its catalog images): claims valid, Rekor entry verified offline from the bundle,
+#               certificate chains to the Sigstore public-good CA.  Signer SAN https://issuer.enforce.dev/529dbef0de5ade4bd12909acf2249273ca8c7b55/...
+#               The regexp accepts any Enforce group; the group above is not tied to Chainguard by anything checked here.
+#   xray        POST /xray/api/v1/artifact/status on the cached manifest: overall DONE, sca DONE, violations DONE; the artifact
+#               summary lists 0 issues
+# To re-check the signature with registry access:
+#   cosign verify --certificate-oidc-issuer https://issuer.enforce.dev --certificate-identity-regexp 'https://issuer.enforce.dev/.+' <image below>
+image: cgr.dev/chainguard/go@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8
+platform: linux/amd64
+go-version: go1.27.4
+index-digest: sha256:efd9a73a3a1d37fa9a207ab859d7f9d09eb9023d1f2e9438b45714ffc6a582b2
+config-digest: sha256:1bcdca5cfce8e57454dfdf319c945b56cc374465c5dae712b6ef0de87dd3a6c2
+source-tag: example.com/go:1.27.4-r0

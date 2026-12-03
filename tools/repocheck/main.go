@@ -6,6 +6,10 @@
 //	go run ./tools/repocheck tree      fails on go.work, go.work.sum or a vendor/ directory anywhere in the repository, on any
 //	                                   file the control hash does not bind under cmd/, internal/, python/ or tools/, and on any
 //	                                   buildable file (.go .s .syso .c ...) elsewhere that is not listed (exit 1; the fix, the fix, the fix)
+//	go run ./tools/repocheck release-pin       fails unless security/release-image.txt names the release image by digest on our mirror,
+//	                                   with one exact Go that meets the control and equals the go.mod toolchain line (exit 1)
+//	go run ./tools/repocheck release-manifest  fails unless security/release-manifest.txt (when it exists) parses, agrees with the pin
+//	                                   and carries the control hash of this tree (exit 1; 3 when no manifest has been built yet)
 //	go run ./tools/repocheck hash      prints the security-critical hash and the files it covers
 //	go run ./tools/repocheck approved  compares it with security/hash-record.txt (exit 1 on mismatch, 3 when none yet)
 //
@@ -14,7 +18,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/HanselGray/wiz-graph-ql-client/internal/repocheck"
@@ -30,7 +36,7 @@ func root() string {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck <modules|tree|hash|approved> [repo root]")
+		fmt.Fprintln(os.Stderr, "usage: repocheck <modules|tree|toolchain|release-pin|release-manifest|hash|approved> [repo root]")
 		os.Exit(2)
 	}
 	r := root()
@@ -73,6 +79,53 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("toolchain ok:", os.Args[2])
+	case "release-pin":
+		pin, err1 := repocheck.ReadRepoFile(r, repocheck.ReleasePinFile)
+		mod, err2 := repocheck.ReadRepoFile(r, "go.mod")
+		if err1 != nil || err2 != nil {
+			fmt.Fprintln(os.Stderr, "cannot read", repocheck.ReleasePinFile, "or go.mod:", err1, err2)
+			os.Exit(2)
+		}
+		kv, bad := repocheck.CheckReleasePin(pin, mod)
+		for _, b := range bad {
+			fmt.Println("VIOLATION:", repocheck.ReleasePinFile+":", b)
+		}
+		if len(bad) > 0 {
+			os.Exit(1)
+		}
+		fmt.Println("release image pin: ok", kv["image"], kv["go-version"])
+	case "release-manifest":
+		pinData, err1 := repocheck.ReadRepoFile(r, repocheck.ReleasePinFile)
+		mod, err2 := repocheck.ReadRepoFile(r, "go.mod")
+		if err1 != nil || err2 != nil {
+			fmt.Fprintln(os.Stderr, "cannot read", repocheck.ReleasePinFile, "or go.mod:", err1, err2)
+			os.Exit(2)
+		}
+		pin, badPin := repocheck.CheckReleasePin(pinData, mod)
+		if len(badPin) > 0 {
+			for _, b := range badPin {
+				fmt.Println("VIOLATION:", repocheck.ReleasePinFile+":", b)
+			}
+			os.Exit(1)
+		}
+		data, err := repocheck.ReadRepoFile(r, repocheck.ReleaseManifestFile)
+		if errors.Is(err, fs.ErrNotExist) {
+			fmt.Println("no release manifest yet (make release writes", repocheck.ReleaseManifestFile+")")
+			os.Exit(3)
+		}
+		h, _, err3 := repocheck.Hash(r)
+		if err != nil || err3 != nil {
+			fmt.Fprintln(os.Stderr, "cannot read the manifest or hash the tree:", err, err3)
+			os.Exit(2)
+		}
+		kv, bad := repocheck.CheckReleaseManifest(data, pin, h)
+		for _, b := range bad {
+			fmt.Println("VIOLATION:", repocheck.ReleaseManifestFile+":", b)
+		}
+		if len(bad) > 0 {
+			os.Exit(1)
+		}
+		fmt.Println("release manifest: ok, commit", kv["commit"], "binary sha256", kv["binary-sha256"])
 	case "hash":
 		h, files, err := repocheck.Hash(r)
 		if err != nil {

@@ -2,7 +2,11 @@
 # `install` (writes ~/.wiz/bin/wiz-graph-client).  Nothing here talks to Wiz.
 #
 #   make verify     go mod verify, module allowlist, repository tree (no go.work, no vendor/, every file hashed), toolchain minimum, environment guards
-#   make build      verify, then CGO_ENABLED=0 go build -trimpath ... -o bin/wiz-graph-client
+#   make build      verify, then CGO_ENABLED=0 go build -trimpath ... -o bin/wiz-graph-client   (OUT=<path> and BUILDVCS=true|auto|false change the output and the VCS stamping)
+#   make release    the reproducible release build: a fresh clone of HEAD built in the digest-pinned Chainguard Go container (security/release-image.txt),
+#                   output bin/release/, record security/release-manifest.txt.  Refuses a dirty tree.  Needs docker; see README "Release build".
+#   make release-verify  rebuild the commit named in security/release-manifest.txt in a fresh container and require the identical manifest and binary
+#   make release-check   offline: the image pin and the manifest are well formed, agree, and the manifest carries this tree's the control hash
 #   make test       go test ./... (offline; fake servers on loopback)
 #   make fuzz       go test -fuzz on the gate, the strict JSON reader and the bridge decoder (FUZZTIME, default 100000x)
 #   make cover      statement coverage per package
@@ -18,6 +22,10 @@ SHELL := /bin/bash
 
 MODULE      := github.com/HanselGray/wiz-graph-ql-client
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# OUT and BUILDVCS exist for the release build (scripts/release-inner.sh builds into /out with -buildvcs=true, which fails when there is no git
+# checkout instead of silently leaving the revision out).  Plain `make build` keeps its old behaviour.
+OUT         ?= bin/wiz-graph-client
+BUILDVCS    ?= auto
 FUZZTIME    ?= 100000x
 GATE_FUZZTIME ?= 100000x
 
@@ -41,7 +49,7 @@ STATICCHECK_VERSION := v0.8.2
 GOSEC_VERSION       := v2.30.0
 GOVULNCHECK_VERSION := v1.9.0
 
-.PHONY: all verify guard build test fuzz cover static vet pytest hash approved install clean
+.PHONY: all verify guard build test fuzz cover static vet pytest hash approved install clean release release-verify release-check
 
 all: build
 
@@ -54,12 +62,25 @@ verify: guard
 	go run ./tools/repocheck modules
 	go run ./tools/repocheck tree
 	go run ./tools/repocheck toolchain "$$(go env GOVERSION)"
+	go run ./tools/repocheck release-pin
 
 build: verify
-	@mkdir -p bin
-	go build -trimpath -ldflags "-s -w -X $(MODULE)/internal/version.Version=$(VERSION)" -o bin/wiz-graph-client ./cmd/wiz-graph-client
-	@sha256sum bin/wiz-graph-client
-	@go version -m bin/wiz-graph-client | head -3
+	@mkdir -p $(dir $(OUT))
+	go build -trimpath -buildvcs=$(BUILDVCS) -ldflags "-s -w -X $(MODULE)/internal/version.Version=$(VERSION)" -o $(OUT) ./cmd/wiz-graph-client
+	@sha256sum $(OUT)
+	@go version -m $(OUT) | head -3
+
+# The release path runs on the host only as far as docker: scripts/release.sh clones HEAD, then runs `make verify` and `make build` inside the pinned
+# container (scripts/release-inner.sh).  Nothing on the host is mounted read-write except a fresh temporary output directory.
+release:
+	scripts/release.sh build
+
+release-verify:
+	scripts/release.sh verify
+
+release-check:
+	go run ./tools/repocheck release-pin
+	go run ./tools/repocheck release-manifest
 
 test: guard
 	go test -count=1 ./...

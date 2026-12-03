@@ -23,6 +23,14 @@ Makefile
 scripts/guard.sh
 scripts/guard-selftest.sh
 
+# The reproducible release build: the image pin, the host script that starts the container, the script that runs inside it and
+# their self-test.  security/release-manifest.txt is NOT listed on purpose: it records this hash, so listing it would make the
+# record chase itself.  `make release-check` ties the two together.
+security/release-image.txt
+scripts/release.sh
+scripts/release-inner.sh
+scripts/release-selftest.sh
+
 # The Go binary and its packages
 cmd/wiz-graph-client/main.go
 cmd/wiz-graph-client/terminal.go
