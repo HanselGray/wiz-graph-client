@@ -128,7 +128,7 @@ rules:
       - pattern: pickle.loads(...)
       - pattern: pickle.load(...)
     paths:
-      include: ["**/python/bridge.py"]
+      include: ["**/python/bridge.py", "**/python/wrapper.py"]
 
   - id: wizclient-r40-bridge-no-http-client
     languages: [python]
@@ -143,9 +143,24 @@ rules:
       - pattern: from urllib import $X
       - pattern: from http import $X
     paths:
-      include: ["**/python/bridge.py"]
+      include: ["**/python/bridge.py", "**/python/wrapper.py"]
 
-  # ---- old shim (python/wrapper.py), the review the fix: rules that apply to it and are expected to stay at zero hits ----
+  # the rule / the control (change 2026-12-03 (b)): the bridge files build no document.  A caller's query goes through unchanged, so neither
+  # file formats, interpolates or templates text.  (The `+` and `join` clauses of the rule are an AST test in python/tests/.)
+  - id: wizclient-r13-bridge-no-document-construction
+    languages: [python]
+    severity: ERROR
+    message: the rule, the bridge files never format, interpolate or template text; a document is passed through unchanged.
+    pattern-either:
+      - pattern: $S % $X
+      - pattern: $S.format(...)
+      - pattern: $S.format_map(...)
+      - pattern: string.Template(...)
+      - pattern: f"..."
+    paths:
+      include: ["**/python/bridge.py", "**/python/wrapper.py"]
+
+  # ---- the five-name bridge (python/wrapper.py), the review the fix: rules that apply to it and stay at zero hits ----
   - id: wizclient-shim-no-token-in-output
     languages: [python]
     severity: ERROR
@@ -168,7 +183,7 @@ rules:
   - id: wizclient-shim-no-direct-http
     languages: [python]
     severity: ERROR
-    message: the control, the shim sends nothing itself and imports no HTTP client; every request goes through bridge and the binary.
+    message: the control, the bridge sends nothing itself and imports no HTTP client; every request goes through bridge and the binary.
     pattern-either:
       - pattern: requests.$M(...)
       - pattern: $S.post(...)

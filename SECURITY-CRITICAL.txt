@@ -90,7 +90,7 @@ internal/version/buildinfo_test.go
 internal/version/version_test.go
 internal/testutil/
 
-# The Python bridge and the old shim and their tests
+# The two Python bridge files, bridge.py and the five-name wrapper.py, and their tests
 python/embed.go
 python/bridge.py
 python/wrapper.py
