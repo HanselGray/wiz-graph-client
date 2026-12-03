@@ -5,20 +5,32 @@
 #
 # 1. checks that every pinned hash in tools/oracle/requirements.txt is the sha256 that PyPI's JSON API publishes for that
 #    exact release (fails closed if PyPI disagrees or is unreachable);
-# 2. creates the venv (it must not exist yet) and runs
-#      pip install --require-hashes --no-deps --only-binary=:all: --index-url https://pypi.org/simple -r requirements.txt
-#    so pip itself refuses any file whose hash differs, any source distribution and any unpinned dependency;
-# 3. prints the installed version and the sha256 of the installed wheel's RECORD-listed files' source (the wheel hash is
-#    the pinned one; pip verified it).
-# Public PyPI only; not mirror.  The oracle is test-only and is never imported by the binary or the bridge.
+# 2. creates the venv with uv (it must not exist yet; no pip is seeded into it) and runs
+#      uv pip install --no-config --require-hashes --no-deps --only-binary :all: --index-url https://pypi.org/simple -r requirements.txt
+#    so uv itself refuses any file whose hash differs, any source distribution and any unpinned dependency.  uv ignores every
+#    config file (--no-config), uses no cache (--no-cache), is given the interpreter explicitly (--python) and may not
+#    download one; the script refuses to run at all while any UV_* or PIP_* variable is set, because those can add an
+#    index, redirect the cache, or relax hash checking;
+# 3. prints the installed version (the wheel hash is the pinned one; uv verified it before installing).
+# Needs uv on PATH.  Public PyPI only; not mirror.  The oracle is test-only and is never imported by the binary or the bridge.
 set -euo pipefail
 venv="${1:?usage: oracle-install.sh <venv dir>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 req="$here/tools/oracle/requirements.txt"
+parent="$(cd "$(dirname "$venv")" 2>/dev/null && pwd)" || { echo "the parent of the venv directory must exist" >&2; exit 2; }
+venv="$parent/$(basename "$venv")"
 case "$venv" in "$here"/*) echo "the venv must be outside the repository" >&2; exit 2;; esac
 [ ! -e "$venv" ] || { echo "$venv exists; the oracle venv is created fresh for each run" >&2; exit 2; }
 
-python3 -I - "$req" <<'EOF'
+# Refuse, do not merely ignore: UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_INDEX, UV_DEFAULT_INDEX, UV_CONFIG_FILE, UV_CACHE_DIR,
+# UV_INSECURE_HOST and the rest of the UV_* family, and the PIP_* family, would each change what is installed or how it is checked.
+bad="$(compgen -e | grep -E '^(UV_|PIP_)' | sort | tr '\n' ' ' || true)"
+[ -z "$bad" ] || { echo "refusing to run with these variables set (names only): $bad" >&2; exit 2; }
+uv="$(command -v uv)" && [ "${uv#/}" != "$uv" ] || { echo "uv is not on PATH as an absolute path" >&2; exit 2; }
+py="$(command -v python3)" && [ "${py#/}" != "$py" ] || { echo "python3 is not on PATH as an absolute path" >&2; exit 2; }
+cd /   # no project file, uv.toml or .python-version can be discovered from the working directory
+
+"$py" -I - "$req" <<'EOF'
 import json, re, sys, urllib.request
 text = open(sys.argv[1]).read().replace("\\\n", " ")
 m = re.search(r"^(?P<name>[A-Za-z0-9_.-]+)==(?P<ver>[0-9.]+)\s+(?P<hashes>(?:--hash=sha256:[0-9a-f]{64}\s*)+)", text, re.M)
@@ -39,7 +51,7 @@ if deps or sys.version_info < (3, 10):
 print("pinned hash(es) match PyPI for %s %s" % (name, ver))
 EOF
 
-python3 -m venv "$venv"
-"$venv/bin/python" -m pip install --quiet --require-hashes --no-deps --only-binary=:all: \
-  --index-url https://pypi.org/simple --disable-pip-version-check -r "$req"
+"$uv" venv --quiet --no-config --no-project --no-python-downloads --python-preference only-system --python "$py" "$venv"
+"$uv" pip install --quiet --no-config --no-cache --no-python-downloads --python "$venv/bin/python" --link-mode copy \
+  --require-hashes --no-deps --only-binary :all: --index-url https://pypi.org/simple -r "$req"
 "$venv/bin/python" -c "import graphql; print('oracle installed: graphql-core', graphql.__version__)"
