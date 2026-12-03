@@ -6,6 +6,9 @@
 # Cases: no arguments; a dirty tree; a tag in the pin; a missing manifest; a clean build with the stub (the manifest it writes passes
 # `repocheck release-manifest`); a verify that matches; a verify against a different binary; and the docker arguments (read-only root,
 # no capabilities, source read-only, non-root user, pinned Go settings, no host mounts but the clone and the output directory).
+# The wrapper directory is a throw-away git copy of ../wrapper (or wrapper_DIR); the cases
+# also cover a missing or relative directory, a dirty one, a pin mismatch, the two manifest lines, a verify after a wrapper change (refused) and
+# a verify after only the state changed (accepted).
 # Read-only against the real repository: it writes only under a temporary directory.  Exit 0 when every case behaves.
 # Requires bash, git, go, tar, sha256sum on PATH.
 set -u
@@ -27,6 +30,19 @@ gitc init -q -b main
 gitc add -A
 gitc commit -q -m selftest
 commit="$(gitc rev-parse HEAD)"
+
+# ---- the wrapper directory under test (a throw-away git copy, committed clean) ----------------------------------------------------
+real_wq="${wrapper_DIR:-$here/../wrapper}"
+[ -d "$real_wq" ] || { echo "FAIL no wrapper directory at $real_wq (set wrapper_DIR); this test does not skip"; exit 1; }
+real_wq="$(cd "$real_wq" && pwd -P)"
+wqroot="$tmp/wqroot"
+wq="$wqroot/wrapper"
+mkdir -p "$wq"
+(cd "$real_wq" && git ls-files -co --exclude-standard -z | tar --null -T - -cf -) | tar -C "$wq" -xf -
+wgit() { "${cenv[@]}" git -C "$wqroot" -c user.name=selftest -c user.email=selftest@example.invalid "$@"; }
+wgit init -q -b main
+wgit add -A
+wgit commit -q -m selftest-wrapper
 
 # ---- the stub that plays docker ---------------------------------------------------------------------------------------------
 pin_image="$(awk 'index($0, "image: ") == 1 { print substr($0, 8) }' "$repo/security/release-image.txt")"
@@ -72,7 +88,7 @@ chmod +x "$tmp/docker"
 
 release() { # release <mode> [VAR=value ...]; runs scripts/release.sh in the repository under test with the stub
   local mode="$1"; shift
-  (cd "$repo" && "${cenv[@]}" RELEASE_DOCKER="$tmp/docker" STUB_ID="$pin_digest" STUB_LOG="$tmp/docker-args.txt" STUB_CONTENT="${STUB_CONTENT:-one}" "$@" scripts/release.sh "$mode" 2>&1)
+  (cd "$repo" && "${cenv[@]}" RELEASE_DOCKER="$tmp/docker" STUB_ID="$pin_digest" STUB_LOG="$tmp/docker-args.txt" STUB_CONTENT="${STUB_CONTENT:-one}" wrapper_DIR="$wq" "$@" scripts/release.sh "$mode" 2>&1)
 }
 
 # ---- cases ------------------------------------------------------------------------------------------------------------------
@@ -104,6 +120,23 @@ out="$(release build)"; rc=$?
 { [ "$rc" -eq 1 ] && grep -q "not a digest-pinned reference on registry.example.com" <<<"$out"; } && ok "a registry other than our mirror is refused" || bad "foreign registry (rc=$rc): $out"
 gitc reset -q --hard "$commit"
 
+# the wrapper directory: missing, relative, dirty, pins that do not match
+out="$(release build wrapper_DIR="$tmp/no-such-dir")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q "no wrapper directory" <<<"$out"; } && ok "a missing wrapper directory is refused" || bad "missing wrapper (rc=$rc): $out"
+out="$(release build wrapper_DIR=wrapper)"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q "must be an absolute path" <<<"$out"; } && ok "a relative wrapper_DIR is refused" || bad "relative wrapper (rc=$rc): $out"
+echo junk > "$wq/untracked.txt"
+out="$(release build)"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q "not path-clean" <<<"$out" && grep -q "untracked.txt" <<<"$out"; } && ok "a dirty wrapper directory (untracked file) is refused" || bad "dirty wrapper (rc=$rc): $out"
+rm -f "$wq/untracked.txt"
+echo "# edit" >> "$wq/bridge.py"
+out="$(release build)"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q "not path-clean" <<<"$out"; } && ok "a dirty wrapper directory (modified bridge file) is refused" || bad "modified wrapper (rc=$rc): $out"
+wgit add -A; wgit commit -q -m "bridge change without make bridge-pins"
+out="$(release build)"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q "bridge-pins.txt says" <<<"$out" && grep -q "bridge.py" <<<"$out"; } && ok "a committed bridge change that is not pinned is refused" || bad "unpinned bridge (rc=$rc): $out"
+wgit reset -q --hard HEAD~1
+
 # a clean build with the stub
 out="$(release build)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -f "$repo/bin/release/wiz-graph-client-linux-amd64" ] && [ -f "$repo/security/release-manifest.txt" ]; then ok "a clean build writes bin/release/ and the manifest"; else bad "clean build (rc=$rc): $out"; fi
@@ -111,6 +144,9 @@ grep -q "^commit: $commit\$" "$repo/security/release-manifest.txt" && ok "the ma
 grep -q "^version: ${commit:0:12}\$" "$repo/security/release-manifest.txt" && ok "the version is the first 12 digits of the commit" || bad "manifest version"
 out="$(cd "$repo" && "${cenv[@]}" go run ./tools/repocheck release-manifest 2>&1)"; rc=$?
 { [ "$rc" -eq 0 ] && grep -q "release manifest: ok" <<<"$out"; } && ok "the manifest passes repocheck release-manifest" || bad "release-manifest check (rc=$rc): $out"
+wq_hash_now="$(python3 -I "$wq/tools/r39-hash.py" hash --quiet --dir "$wq")"
+grep -q "^wrapper-r39-hash: $wq_hash_now\$" "$repo/security/release-manifest.txt" && ok "the manifest records the wrapper the control hash" || bad "manifest wrapper hash"
+grep -qE '^wrapper-state-at-build: (APPROVED|UNKNOWN)$' "$repo/security/release-manifest.txt" && ok "the manifest records the wrapper state" || bad "manifest wrapper state"
 if grep -Eqi '^(time|date|built|host|hostname|user|builder)' "$repo/security/release-manifest.txt"; then bad "the manifest carries a time, host or user key"; else ok "the manifest has no time, host or user line"; fi
 
 cp "$repo/security/release-manifest.txt" "$tmp/manifest-first.txt"
@@ -119,6 +155,17 @@ out="$(release build)"; rc=$?
 # the build left the repository dirty with the manifest; verify must not need it clean, and must pass against the same bytes
 out="$(release verify)"; rc=$?
 { [ "$rc" -eq 0 ] && grep -q "identical" <<<"$out"; } && ok "verify passes when the rebuild is identical" || bad "verify identical (rc=$rc): $out"
+# only the state line moves at approval: verify accepts that, with a note
+cp "$repo/security/release-manifest.txt" "$tmp/manifest-keep.txt"
+sed -i 's/^wrapper-state-at-build: .*/wrapper-state-at-build: APPROVED/' "$repo/security/release-manifest.txt"
+out="$(release verify)"; rc=$?
+{ [ "$rc" -eq 0 ] && grep -q "not a difference" <<<"$out"; } && ok "verify accepts a different wrapper state line" || bad "verify state (rc=$rc): $out"
+cp "$tmp/manifest-keep.txt" "$repo/security/release-manifest.txt"
+# a wrapper change after the build (the pinned files are unchanged, another critical file is) moves the hash: verify refuses
+echo "# edit" >> "$wq/Makefile"; wgit add -A; wgit commit -q -m "wrapper change after the release"
+out="$(release verify)"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q "wrapper-r39-hash" <<<"$out"; } && ok "verify fails when the wrapper hash changed since the build" || bad "verify wrapper change (rc=$rc): $out"
+wgit reset -q --hard HEAD~1
 out="$(release verify STUB_CONTENT=two)"; rc=$?
 { [ "$rc" -eq 1 ] && grep -q "differs from" <<<"$out"; } && ok "verify fails when the rebuilt binary differs" || bad "verify different (rc=$rc): $out"
 

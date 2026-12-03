@@ -18,7 +18,15 @@
 # module on 2026-11-11), checked against go.sum and `go mod verify`.  The alternative, mounting the host's module cache read-only with GOPROXY=off,
 # was not chosen: it would make the build depend on whatever is in a host cache.  The price is outbound HTTPS from the container at build time.
 #
-# Environment (all optional):  RELEASE_GOOS and RELEASE_GOARCH (default linux and amd64; any of linux or darwin with amd64 or arm64 is
+# The wrapper directory: the Python bridge is not in this repository, so the build also
+# records the state of the sibling directory wrapper_DIR (absolute; default ../wrapper).  A build REFUSES unless that directory is path-clean
+# (the rule: git status of the directory itself shows nothing) and its four pinned files hash to the lines of security/bridge-pins.txt of the commit
+# being built; it then writes wrapper-r39-hash (the rule, tools/r39-hash.py of that directory) and wrapper-state-at-build (APPROVED or UNKNOWN, the rule)
+# into the manifest.  verify requires the same hash again (a changed bridge needs a new `make release`) and compares the state line loosely: the state
+# changes when the user commits hash-record.txt, which is not a change to the binary.  The binary itself embeds the pins and does not depend on
+# the directory, so the rebuild stays identical.
+#
+# Environment (all optional):  wrapper_DIR;  RELEASE_GOOS and RELEASE_GOARCH (default linux and amd64; any of linux or darwin with amd64 or arm64 is
 # accepted, only linux/amd64 has been proven reproducible);  RELEASE_DOCKER (the docker command, default docker).
 # Needs on the host: git, docker, sha256sum, awk, diff, install, mktemp.  The image must be loadable: `docker pull` of the pinned reference
 # (docker login to registry.example.com first) or an earlier `docker load` of the same digest.
@@ -93,6 +101,34 @@ module="$(awk '$1 == "module" { print $2; exit }' "$tmp/src/go.mod")"
 [ -n "$module" ] || fail "no module line in go.mod"
 version="${commit:0:12}"
 
+# ---- the wrapper directory ------------------------------------------------------------------------------
+wq="${wrapper_DIR:-$root/../wrapper}"
+case "$wq" in /*) ;; *) fail "wrapper_DIR must be an absolute path, got '$wq'";; esac
+[ -d "$wq" ] && [ ! -L "$wq" ] || fail "no wrapper directory at $wq (set wrapper_DIR); a release is not built without it"
+wq="$(cd "$wq" && pwd -P)"
+r39tool="$wq/tools/r39-hash.py"
+[ -f "$r39tool" ] || fail "$r39tool does not exist: $wq is not the wrapper directory"
+wq_rc=0
+wq_dirty="$(python3 -I "$r39tool" status --dir "$wq")" || wq_rc=$?   # 0 clean, 1 dirty paths listed, anything else is an error
+[ "$wq_rc" -le 1 ] || fail "tools/r39-hash.py status failed for $wq (exit $wq_rc)"
+[ -z "$wq_dirty" ] || fail "the wrapper directory is not path-clean; commit or discard these first, then \`make bridge-pins\` if a bridge file changed:"$'\n'"$wq_dirty"
+pins_file="$tmp/src/security/bridge-pins.txt"
+[ -f "$pins_file" ] || fail "the commit has no security/bridge-pins.txt"
+npins=0
+while IFS= read -r pl; do
+  [[ "$pl" =~ ^([0-9a-f]{64})\ \ ([A-Za-z0-9_./-]+)$ ]] || fail "security/bridge-pins.txt has a malformed line: $pl"
+  want="${BASH_REMATCH[1]}"; rel="${BASH_REMATCH[2]}"
+  [ -f "$wq/$rel" ] && [ ! -L "$wq/$rel" ] || fail "pinned file $rel is not a regular file in $wq"
+  got="$(sha256sum "$wq/$rel" | awk '{print $1}')"
+  [ "$got" = "$want" ] || fail "pinned file $rel in $wq hashes to $got, the commit's security/bridge-pins.txt says $want; run \`make bridge-pins\`, commit, and release again"
+  npins=$((npins + 1))
+done < "$pins_file"
+[ "$npins" -eq 4 ] || fail "security/bridge-pins.txt has $npins lines, expected 4"
+wq_hash="$(python3 -I "$r39tool" hash --quiet --dir "$wq")" || fail "tools/r39-hash.py hash failed for $wq"
+[[ "$wq_hash" =~ ^[0-9a-f]{64}$ ]] || fail "the wrapper the control hash is not a sha256: $wq_hash"
+wq_state="$(python3 -I "$r39tool" state --dir "$wq")" || fail "tools/r39-hash.py state failed for $wq"
+case "$wq_state" in APPROVED|UNKNOWN) ;; *) fail "unexpected wrapper state '$wq_state'";; esac
+
 if ! "$docker" image inspect "$image" >/dev/null 2>&1; then
   echo "== pulling $image"
   "$docker" pull --quiet --platform "$platform" "$image" >/dev/null || fail "cannot pull $image (docker login registry.example.com; or docker load the image of that digest)"
@@ -145,6 +181,8 @@ host_size="$(wc -c < "$tmp/out/$name" | tr -d ' ')"
   echo "target: $goos/$goarch"
   echo "image: $image"
   echo "image-platform: $platform"
+  echo "wrapper-r39-hash: $wq_hash"
+  echo "wrapper-state-at-build: $wq_state"
   cat "$facts"
 } > "$tmp/manifest.txt"
 
@@ -159,6 +197,10 @@ case "$mode" in
     echo "== wrote $manifest_file for commit $commit (commit it; \`make release-verify\` re-proves it)"
     ;;
   verify)
+    # the state line changes at approval without any change to the binary: compare it loosely (the hash line is compared exactly)
+    recorded_state="$(manifest_get wrapper-state-at-build)"
+    [ "$wq_state" = "$recorded_state" ] || echo "== note: wrapper state was $recorded_state at build and is $wq_state now (not a difference)"
+    sed -i "s/^wrapper-state-at-build: .*/wrapper-state-at-build: $recorded_state/" "$tmp/manifest.txt"
     if diff -u "$manifest_file" "$tmp/manifest.txt"; then
       echo "== release-verify: the rebuild of $commit is identical to $manifest_file (binary sha256 $host_sha)"
     else

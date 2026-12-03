@@ -35,7 +35,7 @@ var (
 var pinKeys = []string{"image", "platform", "go-version", "index-digest", "config-digest", "source-tag"}
 
 var manifestKeys = []string{"manifest-version", "module", "commit", "version", "target", "image", "image-platform", "go-version",
-	"go-env", "build-command", "r39-hash", "go-sum-sha256", "vcs-modified", "binary", "binary-sha256", "binary-size"}
+	"wrapper-r39-hash", "wrapper-state-at-build", "go-env", "build-command", "r39-hash", "go-sum-sha256", "vcs-modified", "binary", "binary-sha256", "binary-size"}
 
 // parseKV reads "key: value" lines ('#' comments and blank lines skipped) against a closed key set.  Every key must appear
 // exactly once.
@@ -131,6 +131,10 @@ func CheckReleaseManifest(manifest []byte, pin map[string]string, currentHash st
 	}
 	chk("commit", commitRe, "a 40-digit commit hash")
 	chk("r39-hash", hex64Re, "a 64-digit sha256")
+	chk("wrapper-r39-hash", hex64Re, "a 64-digit sha256")
+	if v, ok := kv["wrapper-state-at-build"]; ok && v != "APPROVED" && v != "UNKNOWN" {
+		bad = append(bad, "wrapper-state-at-build is neither APPROVED nor UNKNOWN: "+v)
+	}
 	chk("go-sum-sha256", hex64Re, "a 64-digit sha256")
 	chk("binary-sha256", hex64Re, "a 64-digit sha256")
 	chk("binary-size", sizeRe, "a byte count")

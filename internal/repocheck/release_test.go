@@ -106,7 +106,7 @@ const hash64 = "2ef502c0eabc4e3a0a596274164b5aa467f2638c5ec8bc74a83c725e65546877
 
 func goodManifest(mods ...func(string) string) []byte {
 	m := "# comment\nmanifest-version: 1\nmodule: example.invalid/wiz-graph-client\ncommit: " + commit40 + "\nversion: " + commit40[:12] + "\ntarget: linux/amd64\n" +
-		"image: " + goodImage + "\nimage-platform: linux/amd64\ngo-version: go1.27.4\n" +
+		"image: " + goodImage + "\nimage-platform: linux/amd64\nwrapper-r39-hash: " + hash64 + "\nwrapper-state-at-build: UNKNOWN\ngo-version: go1.27.4\n" +
 		"go-env: CGO_ENABLED=0 GOFLAGS=-mod=readonly GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOTOOLCHAIN=go1.27.4 GOAMD64=v1\n" +
 		"build-command: go build -trimpath -buildvcs=true -ldflags \"-s -w -X example.invalid/internal/version.Version=31701f2aaaaa\" -o /out/x ./cmd/x\n" +
 		"r39-hash: " + hash64 + "\ngo-sum-sha256: " + hash64 + "\nvcs-modified: false\nbinary: wiz-graph-client-linux-amd64\nbinary-sha256: " + hash64 + "\nbinary-size: 9160704\n"
@@ -156,6 +156,11 @@ func TestTheReleaseManifestChecksAgainstThePinAndTheTree(t *testing.T) {
 		"another manifest version":          {goodManifest(replace("manifest-version: 1", "manifest-version: 2")), hash64, "manifest-version"},
 		"another target":                    {goodManifest(replace("target: linux/amd64", "target: plan9/386")), hash64, "target is not"},
 		"a missing line":                    {goodManifest(replace("binary-size: 9160704\n", "")), hash64, "key binary-size is missing"},
+		"no wrapper hash":                 {goodManifest(replace("wrapper-r39-hash: "+hash64+"\n", "")), hash64, "key wrapper-r39-hash is missing"},
+		"a bad wrapper hash":              {goodManifest(replace("wrapper-r39-hash: "+hash64, "wrapper-r39-hash: abc")), hash64, "wrapper-r39-hash is not"},
+		"no wrapper state":                {goodManifest(replace("wrapper-state-at-build: UNKNOWN\n", "")), hash64, "key wrapper-state-at-build is missing"},
+		"a wrapper state that is neither": {goodManifest(replace("UNKNOWN", "PENDING")), hash64, "neither APPROVED nor UNKNOWN"},
+		"a lower-case wrapper state":      {goodManifest(replace("UNKNOWN", "approved")), hash64, "neither APPROVED nor UNKNOWN"},
 	}
 	for name, c := range cases {
 		_, bad := CheckReleaseManifest(c.m, pin, c.currentHash)
@@ -197,6 +202,7 @@ func TestTheReleaseScriptsKeepTheirHardening(t *testing.T) {
 		`--user "$uid:$gid"`, "-e GOWORK=off", "-e GOFLAGS=-mod=readonly", "-e CGO_ENABLED=0", "-e GOPROXY=https://proxy.golang.org", "-e GOSUMDB=sum.golang.org",
 		"-e GOENV=off", `-e GOTOOLCHAIN="$gover"`, "-e GOAMD64=v1", "-e GOARM64=v8.0", "--tmpfs \"/work:rw,exec,", "git clone --quiet --no-local --no-checkout", "core.hooksPath=/dev/null",
 		"working tree is not clean", "is not a digest-pinned reference", "GIT_CONFIG_GLOBAL=/dev/null",
+		"is not path-clean", "wrapper-r39-hash: $wq_hash", "wrapper-state-at-build: $wq_state", "the commit's security/bridge-pins.txt says",
 	} {
 		if !strings.Contains(host, need) {
 			t.Errorf("scripts/release.sh lacks %q", need)
