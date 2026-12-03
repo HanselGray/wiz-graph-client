@@ -56,11 +56,6 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-func isTerminal(f *os.File) bool {
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
-}
-
 // run is main without the exit, so tests can drive it.  Every panic becomes INTERNAL.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (status int) {
 	isBridge := len(args) > 0 && args[0] == "bridge"
