@@ -1,7 +1,8 @@
 # Repo rules for the wiz-graph-client gate: the requirements that no registry pack knows about (RT5, the control, the control,
 #).  Run together with p/golang, p/security-audit (Go) and p/python (the bridge):
 #
-#   semgrep scan --metrics=off --config semgrep/wiz-graph-client-rules.yaml --config p/golang --config p/security-audit cmd internal tools python
+#   semgrep scan --metrics=off --config semgrep/wiz-graph-client-rules.yaml --config p/golang --config p/security-audit cmd internal tools
+#   make -C ../wrapper semgrep                     # the bridge files (bridge.py, wrapper.py, bridgepath.py) live in the wrapper directory
 #   semgrep --metrics=off --test semgrep/            # the rule fixtures in semgrep/tests/
 #
 # Test files (_test.go) and internal/testutil are not scanned for these rules: they are not part of the binary.
@@ -128,7 +129,7 @@ rules:
       - pattern: pickle.loads(...)
       - pattern: pickle.load(...)
     paths:
-      include: ["**/python/bridge.py", "**/python/wrapper.py"]
+      include: ["**/bridge.py", "**/wrapper.py", "**/bridgepath.py"]
 
   - id: wizclient-r40-bridge-no-http-client
     languages: [python]
@@ -143,10 +144,10 @@ rules:
       - pattern: from urllib import $X
       - pattern: from http import $X
     paths:
-      include: ["**/python/bridge.py", "**/python/wrapper.py"]
+      include: ["**/bridge.py", "**/wrapper.py", "**/bridgepath.py"]
 
   # the rule / the control (change 2026-12-03 (b)): the bridge files build no document.  A caller's query goes through unchanged, so neither
-  # file formats, interpolates or templates text.  (The `+` and `join` clauses of the rule are an AST test in python/tests/.)
+  # file formats, interpolates or templates text.  (The `+` and `join` clauses of the rule are an AST test in the wrapper tests/.)
   - id: wizclient-r13-bridge-no-document-construction
     languages: [python]
     severity: ERROR
@@ -158,7 +159,7 @@ rules:
       - pattern: string.Template(...)
       - pattern: f"..."
     paths:
-      include: ["**/python/bridge.py", "**/python/wrapper.py"]
+      include: ["**/bridge.py", "**/wrapper.py", "**/bridgepath.py"]
 
   # ---- the five-name bridge (python/wrapper.py), the review the fix: rules that apply to it and stay at zero hits ----
   - id: wizclient-shim-no-token-in-output
@@ -178,7 +179,7 @@ rules:
       - pattern: f"...{$C["access_token"]}..."
       - pattern: f"...{$C["refresh_token"]}..."
     paths:
-      include: ["**/python/wrapper.py"]
+      include: ["**/wrapper.py"]
 
   - id: wizclient-shim-no-direct-http
     languages: [python]
@@ -198,4 +199,4 @@ rules:
       - pattern: os.system(...)
       - pattern: subprocess.$F(...)
     paths:
-      include: ["**/python/wrapper.py"]
+      include: ["**/wrapper.py"]

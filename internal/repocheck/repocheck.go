@@ -360,6 +360,9 @@ func Hash(root string) (string, []string, error) {
 
 // walkDirs are the directories whose every file is code or code-adjacent: a file there that is not on the list is not bound by
 // the control hash.  Data lives in directories named testdata (the go command ignores them) or in __pycache__.
+//
+// python stays on the list although the directory no longer exists (the Python bridge moved to the wrapper directory of the workspace repository,
+// design change 2026-12-03 (c)): nothing under it is listed, so a python/ directory that reappears here is reported as unbound code.
 var walkDirs = []string{"cmd", "internal", "python", "tools"}
 
 // buildExts are the file extensions the go command compiles, assembles, links or hands to a C toolchain.  Outside walkDirs a

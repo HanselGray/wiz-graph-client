@@ -152,10 +152,16 @@ func TestInProcessBridge(t *testing.T) {
 	if st, out, _ := do(t, "", "bridge", "ensure-login"); st != 0 || !strings.Contains(out, `"ok":true`) {
 		t.Fatalf("%d %q", st, out)
 	}
-	dest := t.TempDir()
-	_ = os.Chmod(dest, 0o755)
-	if st, _, _ := do(t, "", "bridge", "install", "--dest", dest); st != 0 {
-		t.Fatal(st)
+	// bridge verify, read-only, against the real wrapper directory
+	wq := testutil.WizQueryDir(t)
+	if st, out, errs := do(t, "", "bridge", "verify", "--dir", wq); st != 0 || strings.Count(out, "ok  ") != 4 || errs != "" {
+		t.Fatalf("%d %q %q", st, out, errs)
+	}
+	if st, _, errs := do(t, "", "bridge", "verify"); st != 2 || !strings.Contains(errs, "USAGE") {
+		t.Fatalf("%d %q", st, errs)
+	}
+	if st, _, _ := do(t, "", "bridge", "install", "--dest", t.TempDir()); st != 2 {
+		t.Fatalf("bridge install no longer exists: %d", st)
 	}
 	if st, out, _ := do(t, "", "bridge", "bogus"); st != 2 || !strings.Contains(out, "USAGE") {
 		t.Fatalf("%d %q", st, out)

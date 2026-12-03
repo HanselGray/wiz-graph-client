@@ -5,10 +5,10 @@
 # (go run ./tools/repocheck hash).  Reproduce with coreutils:
 #   grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | while read p; do case "$p" in */) find "$p" -type f -not -path '*/__pycache__/*';; *) echo "$p";; esac; done | LC_ALL=C sort -u | xargs sha256sum | sha256sum
 # A change to ANY listed file changes the hash and needs a new differential review.  TestEveryCoreFileIsListed fails when ANY
-# file under cmd/, internal/, python/ or tools/ is missing from this list, whatever its extension or type (rule inverted after
+# file under cmd/, internal/ or tools/ is missing from this list, whatever its extension or type (rule inverted after
 # the 2026-12-03 review, the fix: a .syso or any other file there links into the binary or runs in the tests without a Go
 # declaration).  Only directories named testdata and __pycache__ are exempt, and the go command never builds those.  Outside
-# those four directories, every file the go command can build (.go .s .S .syso .c .h ...) must be listed too.  go.work,
+# those directories, every file the go command can build (.go .s .S .syso .c .h ...) must be listed too.  go.work,
 # go.work.sum and any vendor/ directory are refused outright (TestTheRepositoryHoldsNoWorkspaceFileAndNoVendorDirectory).
 # The approved hash lives in security/hash-record.txt, which the USER commits after review; the author of
 # this code never creates it.
@@ -98,11 +98,16 @@ internal/version/buildinfo_test.go
 internal/version/version_test.go
 internal/testutil/
 
-# The two Python bridge files, bridge.py and the five-name wrapper.py, and their tests
-python/embed.go
-python/bridge.py
-python/wrapper.py
-python/tests/
+# The bridge pins: the Python bridge lives in a sibling directory and is bound to this binary by
+# the four sha256 pins embedded from security/bridge-pins.txt; the code that carries, parses, reports and verifies them, and the
+# read-only file reader behind `bridge verify --dir`
+security/embed.go
+security/bridge-pins.txt
+internal/bridge/pins.go
+internal/bridge/pins_test.go
+internal/securefs/bridgefile.go
+internal/securefs/bridgefile_test.go
+testdata/r39-sample/
 
 # Security fixture tables and corpora: gate corpora, URL allowlist, gateway cases, old-message and
 # old-document fixtures, and the committed fuzz corpora of every the control target (Go keeps them beside the package)

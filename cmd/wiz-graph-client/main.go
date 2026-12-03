@@ -36,7 +36,7 @@ commands:
   query  [-f file|-] [--vars file] [--op name] [--profile p] [--api-url url]
                                               one read-only GraphQL query; JSON on stdout
   init   --workspace <absolute path>          set the workspace root once
-  bridge <gql|api-url|ensure-login|version|install>
+  bridge <gql|api-url|ensure-login|version|verify>
                                               the old Python bridge protocol (JSON on stdin and stdout)
   version                                     build identity
 `
@@ -149,7 +149,7 @@ func cmdVersion(stdout io.Writer) int {
 
 func cmdBridge(args []string, h *bridge.Handler, stdin io.Reader) int {
 	if len(args) == 0 {
-		return h.Fail(wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge <gql|api-url|ensure-login|version|install>"))
+		return h.Fail(wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge <gql|api-url|ensure-login|version|verify>"))
 	}
 	if f, ok := stdin.(*os.File); ok {
 		h.Interactive = isTerminal(f) && isTerminal(os.Stderr)

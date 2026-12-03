@@ -86,7 +86,7 @@ func TestR5PerPackageImportAllowlist(t *testing.T) {
 			case isStdlib(imp):
 			case imp == modPath+"/internal/testutil" || imp == modPath+"/internal/repocheck":
 				t.Errorf("%s imports test or repository tooling %s", p.ImportPath, imp)
-			case strings.HasPrefix(imp, modPath+"/internal/") || imp == modPath+"/python":
+			case strings.HasPrefix(imp, modPath+"/internal/") || imp == modPath+"/security":
 			case p.ImportPath == modPath+"/internal/gate" && gateExtra[imp]:
 			default:
 				t.Errorf("%s imports %s, which is outside the allowlist", p.ImportPath, imp)
@@ -165,7 +165,7 @@ func sources(t *testing.T) []srcFile {
 	t.Helper()
 	var out []srcFile
 	fset := token.NewFileSet()
-	for _, dir := range []string{"cmd", "internal", "python"} {
+	for _, dir := range []string{"cmd", "internal", "security"} {
 		_ = filepath.WalkDir(filepath.Join(root(), dir), func(p string, e fs.DirEntry, err error) error {
 			if err != nil || e.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 				return nil

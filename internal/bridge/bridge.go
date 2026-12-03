@@ -9,8 +9,8 @@
 //	gql           stdin {"protocol":1,"api_url":str|null,"query":str,"variables":obj|null,"operation_name":str|null}
 //	api-url       stdin {"protocol":1,"api_url":str|null}
 //	ensure-login  no stdin data; runs the device login when a terminal is attached and no valid token is cached
-//	version       handshake: protocol, version, revision, bridge_sha256
-//	install       writes the embedded bridge.py (--dest <dir>), create-exclusive
+//	version       handshake: protocol, version, revision, bridge_sha256 and bridge_pins (the embedded pins of the three bridge files)
+//	verify        --dir <absolute path of the wrapper directory>: hashes the pinned files there and prints one line per file (read-only)
 //
 // The api_url a bridge call passes is validated but never persisted.
 package bridge
@@ -29,18 +29,13 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
 	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
 	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/securefs"
 	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
 	"github.com/HanselGray/wiz-graph-ql-client/internal/transport"
 	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
-	"github.com/HanselGray/wiz-graph-ql-client/python"
 )
 
 // Protocol is the bridge protocol version.
 const Protocol = version.ProtocolVersion
-
-// bridgeFile is the file name `bridge install` writes.
-const bridgeFile = "bridge.py"
 
 // GQLRequest is a decoded `bridge gql` request.
 type GQLRequest struct {
@@ -172,8 +167,8 @@ func (h *Handler) Run(op string, args []string) int {
 		err = h.ensureLogin(ctx)
 	case "version":
 		err = h.version()
-	case "install":
-		err = h.install(args)
+	case "verify":
+		return h.Verify(args) // prints lines, not an envelope; returns its own status
 	default:
 		err = wizerr.New(wizerr.Usage, "unknown bridge op: "+sanitize.String(op, 40))
 	}
@@ -311,45 +306,15 @@ func (h *Handler) ensureLogin(ctx context.Context) error {
 
 func (h *Handler) version() error {
 	info := version.Read()
+	pins, perr := EmbeddedPins()
+	if perr != nil {
+		return wizerr.New(wizerr.Internal, "the embedded bridge pins are malformed")
+	}
 	out, err := sanitize.Marshal(map[string]any{
 		"protocol": Protocol, "ok": true, "version": info.Version, "revision": info.Revision,
-		"bridge_sha256": python.BridgeSHA256(),
+		"bridge_sha256": pins[0].SHA256, "bridge_pins": PinMap(pins),
 	})
 	if err != nil {
-		return wizerr.New(wizerr.Internal, "cannot encode the response")
-	}
-	return h.write(out)
-}
-
-// install writes the embedded bridge next to wrapper.py: create-exclusive, then rename (3.5).
-func (h *Handler) install(args []string) error {
-	dest := ""
-	for i := 0; i < len(args); i++ {
-		switch {
-		case args[i] == "--dest" && i+1 < len(args):
-			dest = args[i+1]
-			i++
-		default:
-			return wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge install --dest <directory>")
-		}
-	}
-	if dest == "" {
-		return wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge install --dest <directory>")
-	}
-	d, err := securefs.OpenDir(dest, securefs.InstallDir, false)
-	if err != nil {
-		if wizerr.Of(err) == nil {
-			return wizerr.New(wizerr.LocalFSRefused, "install directory cannot be opened: "+sanitize.String(dest, 120))
-		}
-		return err
-	}
-	defer d.Close()
-	if err := d.CreateExclusive(bridgeFile, python.BridgeSource, 0o644, "bridge source"); err != nil {
-		return err
-	}
-	out, merr := sanitize.Marshal(map[string]any{"protocol": Protocol, "ok": true, "installed": bridgeFile,
-		"bridge_sha256": python.BridgeSHA256()})
-	if merr != nil {
 		return wizerr.New(wizerr.Internal, "cannot encode the response")
 	}
 	return h.write(out)

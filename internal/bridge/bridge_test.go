@@ -2,19 +2,15 @@ package bridge
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
-	"github.com/HanselGray/wiz-graph-ql-client/python"
 )
 
 func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }
@@ -426,41 +422,42 @@ func TestAPIURLOp(t *testing.T) {
 	}
 }
 
-func TestVersionOpReportsTheEmbeddedBridgeHash(t *testing.T) {
+func TestVersionOpReportsTheEmbeddedPinsOfTheThreeBridgeFiles(t *testing.T) {
 	r := newRig(t)
 	res := r.run("version", "")
 	var v map[string]any
 	if err := json.Unmarshal([]byte(res.stdout), &v); err != nil || res.status != 0 {
 		t.Fatalf("%v %q", err, res.stdout)
 	}
-	sum := sha256.Sum256(python.BridgeSource)
-	if v["bridge_sha256"] != hex.EncodeToString(sum[:]) || v["protocol"].(float64) != 1 || v["ok"] != true || v["version"] == "" || v["revision"] == "" {
+	pins, err := EmbeddedPins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v["bridge_sha256"] != pins[0].SHA256 || v["protocol"].(float64) != 1 || v["ok"] != true || v["version"] == "" || v["revision"] == "" {
 		t.Fatalf("%v", v)
 	}
-	if python.BridgeSHA256() != v["bridge_sha256"] {
-		t.Fatal("hash mismatch")
+	got, ok := v["bridge_pins"].(map[string]any)
+	if !ok || len(got) != 3 {
+		t.Fatalf("bridge_pins must be an object of the three bridge files: %v", v["bridge_pins"])
+	}
+	for _, p := range pins[:3] {
+		if got[p.Path] != p.SHA256 {
+			t.Fatalf("%s: %v != %s", p.Path, got[p.Path], p.SHA256)
+		}
+	}
+	if _, has := got["tests/testdata/old-exit-messages.json"]; has {
+		t.Fatal("the fixture pin is not a bridge file and is not reported in bridge_pins")
 	}
 }
 
-func TestInstallWritesTheEmbeddedBridgeCreateExclusive(t *testing.T) {
+func TestThereIsNoInstallOpAndTheBinaryWritesNoBridgeFile(t *testing.T) {
 	r := newRig(t)
 	dest := t.TempDir()
 	_ = os.Chmod(dest, 0o755)
-	res := r.run("install", "", "--dest", dest)
-	if res.status != 0 {
-		t.Fatalf("%v", res)
+	r.run("install", "", "--dest", dest).fail(t, wizerr.Usage) // deleted with python/: an unknown op
+	if entries, _ := os.ReadDir(dest); len(entries) != 0 {
+		t.Fatalf("the destination was written: %v", entries)
 	}
-	got, err := os.ReadFile(filepath.Join(dest, "bridge.py"))
-	if err != nil || !bytes.Equal(got, python.BridgeSource) {
-		t.Fatalf("%v", err)
-	}
-	r.run("install", "", "--dest", dest).fail(t, wizerr.LocalFSRefused) // never replaces
-	r.run("install", "").fail(t, wizerr.Usage)
-	r.run("install", "", "--dest").fail(t, wizerr.Usage)
-	r.run("install", "", "--other", "x").fail(t, wizerr.Usage)
-	r.run("install", "", "--dest", filepath.Join(dest, "missing")).fail(t, wizerr.LocalFSRefused)
-	_ = os.Chmod(dest, 0o777)
-	r.run("install", "", "--dest", dest).fail(t, wizerr.LocalFSRefused)
 }
 
 func TestEnsureLoginWithoutATerminalNeverStartsADeviceLogin(t *testing.T) {

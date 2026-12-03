@@ -122,7 +122,7 @@ func TestEveryCoreFileIsListed(t *testing.T) {
 		t.Fatalf("not in SECURITY-CRITICAL.txt: %v", missing)
 	}
 	list, _ := ReadList(root())
-	for _, must := range []string{"go.mod", "go.sum", "python/bridge.py", "cmd/wiz-graph-client/main.go", "internal/gate/gate.go", "internal/netio/netio.go", "internal/auth/auth.go", "internal/securefs/securefs.go"} {
+	for _, must := range []string{"go.mod", "go.sum", "security/bridge-pins.txt", "security/embed.go", "internal/bridge/pins.go", "cmd/wiz-graph-client/main.go", "internal/gate/gate.go", "internal/netio/netio.go", "internal/auth/auth.go", "internal/securefs/securefs.go"} {
 		found := false
 		for _, l := range list {
 			found = found || l == must
@@ -130,6 +130,40 @@ func TestEveryCoreFileIsListed(t *testing.T) {
 		if !found {
 			t.Errorf("%s must be listed", must)
 		}
+	}
+}
+
+// the rule: the wrapper directory hashes its own list with tools/r39-hash.py.  Both implementations must give the
+// same value for the shared three-file sample, which is committed byte for byte in both roots (testdata/r39-sample here,
+// tests/testdata/r39-sample there; the cross-root test in internal/bridge compares the two copies).
+func TestHashMatchesTheSharedSample(t *testing.T) {
+	sample := filepath.Join(root(), "testdata", "r39-sample")
+	want, err := os.ReadFile(filepath.Join(sample, "expected-hash.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, files, err := Hash(sample)
+	if err != nil || strings.Join(files, ",") != "a.txt,sub/b.txt,sub/c.txt" || h != strings.TrimSpace(string(want)) {
+		t.Fatalf("%v %v %s want %s", files, err, h, want)
+	}
+	// a seeded one-byte change and a seeded rename each change the hash
+	cp := t.TempDir()
+	for _, f := range append(files, "SECURITY-CRITICAL.txt") {
+		data, _ := os.ReadFile(filepath.Join(sample, filepath.FromSlash(f)))
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(cp, filepath.FromSlash(f))), 0o755)
+		_ = os.WriteFile(filepath.Join(cp, filepath.FromSlash(f)), data, 0o644)
+	}
+	if h2, _, _ := Hash(cp); h2 != h {
+		t.Fatal("the copy does not hash the same")
+	}
+	_ = os.WriteFile(filepath.Join(cp, "sub", "b.txt"), []byte("bravo!\n"), 0o644)
+	if h2, _, _ := Hash(cp); h2 == h {
+		t.Fatal("a one-byte change did not change the hash")
+	}
+	_ = os.WriteFile(filepath.Join(cp, "sub", "b.txt"), []byte("bravo\n"), 0o644)
+	_ = os.Rename(filepath.Join(cp, "sub", "c.txt"), filepath.Join(cp, "sub", "d.txt"))
+	if h2, _, _ := Hash(cp); h2 == h {
+		t.Fatal("a rename did not change the hash")
 	}
 }
 

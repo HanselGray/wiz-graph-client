@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -81,4 +82,42 @@ func GateCases(t testing.TB) []GateCase {
 		out = append(out, gc)
 	}
 	return out
+}
+
+// WizQueryDir is the wrapper directory the cross-root tests run against.  It is wrapper_DIR, which
+// the Makefile defaults to $(abspath ../wrapper), the sibling directory of this repository; when the variable is not set (a plain `go test`) the same
+// sibling is used.  An override MUST be an absolute path.  A relative path or a missing directory FAILS the test: a skipped cross-root test is a
+// failed gate.
+func WizQueryDir(t testing.TB) string {
+	t.Helper()
+	dir := os.Getenv("wrapper_DIR")
+	if dir == "" {
+		dir = filepath.Join(filepath.Dir(RepoRoot()), "wrapper")
+	}
+	if !filepath.IsAbs(dir) {
+		t.Fatalf("wrapper_DIR must be an absolute path, got %q (cross-root tests do not skip)", dir)
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("the wrapper directory %s does not exist: set wrapper_DIR to its absolute path (cross-root tests fail, they do not skip)", dir)
+	}
+	return filepath.Clean(dir)
+}
+
+// LogWizQueryEvidence logs what a approval lists for the cross-root tests: the directory, its the control hash and its path-scoped status.
+// A failure to compute them is logged, not fatal: the evidence is for the reader, the pass or fail is the test's own.
+func LogWizQueryEvidence(t testing.TB, dir string) {
+	t.Helper()
+	tool := filepath.Join(dir, "tools", "r39-hash.py")
+	run := func(args ...string) string {
+		out, err := exec.Command("python3", append([]string{"-I", tool}, append(args, "--dir", dir)...)...).Output()
+		if err != nil {
+			return "(" + err.Error() + ")"
+		}
+		return strings.TrimSpace(string(out))
+	}
+	status := run("status")
+	if status == "" {
+		status = "clean"
+	}
+	t.Logf("cross-root tests ran against %s\n  the control hash %s\n  path-scoped status %s", dir, run("hash", "--quiet"), strings.ReplaceAll(status, "\n", "; "))
 }

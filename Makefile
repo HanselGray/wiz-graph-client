@@ -1,19 +1,23 @@
 # wiz-graph-client build rules.  Every target is read-only except `build` (writes ./bin/wiz-graph-client) and
 # `install` (writes ~/.wiz/bin/wiz-graph-client).  Nothing here talks to Wiz.
+# The Python bridge is NOT in this repository: it lives in ../wrapper; this binary pins it.
 #
 #   make verify     go mod verify, module allowlist, repository tree (no go.work, no vendor/, every file hashed), toolchain minimum, environment guards
 #   make build      verify, then CGO_ENABLED=0 go build -trimpath ... -o bin/wiz-graph-client   (OUT=<path> and BUILDVCS=true|auto|false change the output and the VCS stamping)
 #   make release    the reproducible release build: a fresh clone of HEAD built in the digest-pinned Chainguard Go container (security/release-image.txt),
 #                   output bin/release/, record security/release-manifest.txt.  Refuses a dirty tree.  Needs docker; see README "Release build".
 #   make release-verify  rebuild the commit named in security/release-manifest.txt in a fresh container and require the identical manifest and binary
-#   make release-check   offline: the image pin and the manifest are well formed, agree, and the manifest carries this tree's the control hash
+#   make release-check   offline: the image pin and the manifest are well formed, agree, and the manifest carries this tree's the control hash, the pins equal
+#                   the wrapper bridge files, and the manifest carries the wrapper directory's current the control hash
 #   make test       go test ./... (offline; fake servers on loopback)
 #   make fuzz       go test -fuzz on the gate, the strict JSON reader and the bridge decoder (FUZZTIME, default 100000x)
 #   make cover      statement coverage per package
 #   make static     go vet, staticcheck, gosec, govulncheck (source and binary) at the pinned versions below
-#   make pytest     the Python bridge tests (stdlib unittest)
+#   make pytest     the Python bridge tests, which live in the wrapper directory (wrapper_DIR): runs `make test` there against bin/wiz-graph-client
+#   make bridge-pins     regenerate security/bridge-pins.txt from the wrapper directory (it must be path-clean); then rebuild
+#   make bridge-pins-check  the committed pins equal the three bridge files and the fixture copy in the wrapper directory
 #   make hash       the control security-critical hash;  make approved  compares it with security/hash-record.txt
-#   make install    copy bin/wiz-graph-client to ~/.wiz/bin/wiz-graph-client (0700 directory, 0755 file) and install bridge.py with it
+#   make install    copy bin/wiz-graph-client to ~/.wiz/bin/wiz-graph-client (0700 directory, 0755 file); no bridge file is installed
 #
 # Tool versions are pinned here and are NOT in go.mod: the tools are fetched with `go run <tool>@<version>` from
 # proxy.golang.org (checksum database on) and are never linked into the binary.
@@ -45,11 +49,15 @@ export CGO_ENABLED := 0
 # reads their effective values through `go env` (which includes `go env -w` settings) and refuses the build.  The same holds for
 # GOROOT, GOCACHEPROG, GOEXPERIMENT and GO111MODULE: they cannot be pinned to "empty", so the guard refuses them.
 
+# The wrapper directory: an absolute path, default the sibling of this repository.  The Go tests that need it FAIL when it is
+# missing; they never skip.  `make bridge-pins` and `make pytest` use it too.
+export wrapper_DIR ?= $(abspath $(CURDIR)/../wrapper)
+
 STATICCHECK_VERSION := v0.8.2
 GOSEC_VERSION       := v2.30.0
 GOVULNCHECK_VERSION := v1.9.0
 
-.PHONY: all verify guard build test fuzz cover static vet pytest hash approved install clean release release-verify release-check
+.PHONY: all verify guard build test fuzz cover static vet pytest hash approved install clean release release-verify release-check bridge-pins bridge-pins-check wrapper-dir
 
 all: build
 
@@ -78,9 +86,13 @@ release:
 release-verify:
 	scripts/release.sh verify
 
-release-check:
+release-check: wrapper-dir
 	go run ./tools/repocheck release-pin
+	go run ./tools/repocheck bridge-pins-check "$(wrapper_DIR)"
 	go run ./tools/repocheck release-manifest
+	@want="$$(awk 'index($$0, "wrapper-r39-hash: ") == 1 { print substr($$0, 21) }' security/release-manifest.txt)"; \
+	got="$$(python3 -I "$(wrapper_DIR)/tools/r39-hash.py" hash --quiet --dir "$(wrapper_DIR)")"; \
+	if [ "$$want" = "$$got" ]; then echo "wrapper the control hash matches the manifest: $$got"; else echo "VIOLATION: the manifest records wrapper hash $$want, the directory hashes to $$got: a wrapper file changed after the release; make bridge-pins and make release"; exit 1; fi
 
 test: guard
 	go test -count=1 ./...
@@ -102,8 +114,22 @@ static: vet build
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -mode=binary bin/wiz-graph-client
 
-pytest:
-	PYTHONDONTWRITEBYTECODE=1 python3 -I python/tests/run-tests.py -v < /dev/null
+wrapper-dir:
+	@case "$(wrapper_DIR)" in /*) ;; *) echo "wrapper_DIR must be an absolute path, got '$(wrapper_DIR)'"; exit 1;; esac
+	@test -d "$(wrapper_DIR)" -a -f "$(wrapper_DIR)/bridge.py" || { echo "no wrapper directory at $(wrapper_DIR) (set wrapper_DIR to an absolute path); this fails, it never skips"; exit 1; }
+
+# the step: pins are regenerated here and committed; the file is written beside, then moved, so a failed run leaves the old pins.
+bridge-pins: wrapper-dir
+	go run ./tools/repocheck bridge-pins "$(wrapper_DIR)" > security/bridge-pins.txt.new
+	mv security/bridge-pins.txt.new security/bridge-pins.txt
+	@cat security/bridge-pins.txt
+
+bridge-pins-check: wrapper-dir
+	go run ./tools/repocheck bridge-pins-check "$(wrapper_DIR)"
+
+# The wrapper suite, with the cross-root tests aimed at the binary just built (never ~/.wiz/bin by default here).
+pytest: wrapper-dir build
+	$(MAKE) -C "$(wrapper_DIR)" test WIZ_GRAPH_CLIENT_BIN="$(abspath bin/wiz-graph-client)"
 
 hash:
 	go run ./tools/repocheck hash
