@@ -513,6 +513,20 @@ func Test4xxBodyIsSanitizedAndCapped(t *testing.T) {
 	}
 }
 
+// the fix: json.Indent used to copy whitespace that follows the value, so a 4xx body of `{"a":1}` plus CR and TAB reached the
+// error detail raw.
+func Test4xxBodyWithTrailingWhitespaceHasNoRawCRorTab(t *testing.T) {
+	for _, raw := range []string{"{\"a\":1}\r\r\t\t ", "{\"a\":1}\r\n", "\r\t{\"errors\":[{\"message\":\"m\"}]}\t\r"} {
+		r := newRig(t)
+		r.script(rawResp(400, "application/json", raw))
+		e := wantErr(t, mustErr(r.gql("{ a }")), wizerr.HTTPError, "graphql_http")
+		body := e.Detail["body"].(string)
+		if strings.ContainsAny(body, "\r\t") || strings.HasSuffix(body, " ") || strings.HasSuffix(body, "\n") {
+			t.Errorf("body %q gave %q", raw, body)
+		}
+	}
+}
+
 func Test4xxDeeplyNestedBodyIsTypedAndCapped(t *testing.T) {
 	r := newRig(t)
 	r.script(rawResp(400, "application/json", strings.Repeat("[", 20000)+strings.Repeat("]", 20000)))

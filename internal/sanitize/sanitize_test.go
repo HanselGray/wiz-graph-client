@@ -114,6 +114,41 @@ func TestJSONBlockKeepsOrderAndStructure(t *testing.T) {
 	}
 }
 
+// the fix: json.Indent copies trailing whitespace through.  Only JSON whitespace can follow a valid value, so CR, TAB and extra
+// newlines must be gone from the result, and so must anything leading.
+func TestJSONBlockDropsWhitespaceAroundTheValue(t *testing.T) {
+	const want = "{\n  \"a\": 1\n}"
+	for name, raw := range map[string]string{
+		"CR CR TAB TAB space (the reader's body)": "{\"a\":1}\r\r\t\t ",
+		"CRLF":                 "{\"a\":1}\r\n",
+		"several newlines":     "{\"a\":1}\n\n\n",
+		"a single TAB":         "{\"a\":1}\t",
+		"a single space":       "{\"a\":1} ",
+		"leading and trailing": "\r\n\t {\"a\":1}\t\r\n ",
+		"none at all":          "{\"a\":1}",
+	} {
+		got := JSONBlock([]byte(raw), BodyLimit)
+		if got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+		if strings.ContainsAny(got, "\r\t") || strings.HasSuffix(got, " ") || strings.HasSuffix(got, "\n") {
+			t.Errorf("%s: raw CR, TAB or trailing whitespace left in %q", name, got)
+		}
+	}
+	// a body that is only whitespace is not JSON: it takes the escaping path and never reaches the terminal raw
+	if got := JSONBlock([]byte("\r\t \n"), BodyLimit); strings.ContainsAny(got, "\r\t\n") {
+		t.Errorf("whitespace-only body: %q", got)
+	}
+	// the fallback for a non-JSON body still escapes every byte, trailing whitespace included
+	if got := JSONBlock([]byte("not json\r\t"), BodyLimit); got != `not json\x0d\x09` {
+		t.Errorf("non-JSON body: %q", got)
+	}
+	// the cap still applies after the trim
+	if got := JSONBlock([]byte(`{"k":"`+strings.Repeat("x", 6000)+"\"}\r\r\t"), BodyLimit); len(got) > BodyLimit+len(truncMark) || strings.ContainsAny(got, "\r\t") {
+		t.Errorf("capped body: len %d", len(got))
+	}
+}
+
 func TestQuoteIsASCII(t *testing.T) {
 	if got := Quote("é\n"); got != `"\u00e9\n"` {
 		t.Fatalf("%s", got)

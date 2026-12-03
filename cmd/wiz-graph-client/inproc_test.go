@@ -165,6 +165,25 @@ func TestInProcessBridge(t *testing.T) {
 	}
 }
 
+// the fix end to end: what reaches stderr for a 400 body with CR and TAB after the JSON value.
+func TestAWiz400BodyWithTrailingCRAndTabNeverReachesStderrRaw(t *testing.T) {
+	clean(t)
+	e := setup(t)
+	e.h.WriteCache(t, testutil.GoodCache("W", "https://api.us17.app.wiz.io/graphql"))
+	e.f.Handle(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte("{\"a\":1}\r\r\t\t "))
+	})
+	st, out, errs := do(t, "{ a }", "query", "-f", "-")
+	if st != 6 || out != "" || !strings.Contains(errs, "HTTP_ERROR") || !strings.Contains(errs, `"a": 1`) {
+		t.Fatalf("%d %q %q", st, out, errs)
+	}
+	if strings.ContainsAny(errs, "\r\t") {
+		t.Fatalf("raw CR or TAB on stderr: %q", errs)
+	}
+}
+
 func TestFinishPrintsBodyAndMapsNonWizErrors(t *testing.T) {
 	var b bytes.Buffer
 	st := finish(wizerr.New(wizerr.HTTPError, "HTTP 400 from Wiz GraphQL.").WithDetail("body", "{\n  \"a\": 1\n}"), &b)

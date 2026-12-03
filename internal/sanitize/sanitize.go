@@ -137,10 +137,12 @@ func Marshal(v any) ([]byte, error) {
 
 // JSONBlock pretty-prints already valid JSON (indent 2, key order kept) for a surfaced error body.  Every
 // non-ASCII and control character inside strings is already escaped or escaped here, so the only raw control
-// characters left are the structural newlines of the indentation.  The result is length-capped.
+// characters left are the structural newlines of the indentation.  json.Indent drops leading whitespace but copies
+// TRAILING whitespace through, so a body of `{"a":1}` followed by CR or TAB would reach the terminal raw:
+// the JSON whitespace after the value is trimmed first.  The result is length-capped.
 func JSONBlock(raw []byte, limit int) string {
 	var buf bytes.Buffer
-	if err := json.Indent(&buf, raw, "", "  "); err != nil {
+	if err := json.Indent(&buf, bytes.TrimRight(raw, " \t\r\n"), "", "  "); err != nil {
 		return String(string(raw), limit)
 	}
 	text := string(ASCIIJSON(buf.Bytes()))
