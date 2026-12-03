@@ -1,4 +1,4 @@
-// Command wiz is the Wiz GraphQL client: a single static binary.
+// Command wiz-graph-client is the Wiz GraphQL client: a single static binary.
 //
 // Phase 1 commands: login, query, bridge, version, init --workspace.  No flag, option or environment variable
 // accepts a token.  Only this package turns an error code into an exit status (3.2).
@@ -29,7 +29,7 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
 )
 
-const usageText = `usage: wiz <command> [options]
+const usageText = `usage: wiz-graph-client <command> [options]
 
 commands:
   login  [--profile p] [--api-url url]       device-code login (browser SSO)
@@ -92,7 +92,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (status int) 
 		_, _ = io.WriteString(stdout, usageText)
 		return 0
 	}
-	_, _ = io.WriteString(stderr, "wiz: USAGE: unknown command "+sanitize.String(args[0], 40)+"\n"+usageText)
+	_, _ = io.WriteString(stderr, "wiz-graph-client: USAGE: unknown command "+sanitize.String(args[0], 40)+"\n"+usageText)
 	return wizerr.ExitStatus(wizerr.Usage)
 }
 
@@ -112,7 +112,7 @@ func finish(err error, stderr io.Writer) int {
 	if e == nil {
 		e = wizerr.New(wizerr.Internal, "internal error")
 	}
-	_, _ = io.WriteString(stderr, "wiz: "+string(e.Code)+": "+sanitize.String(e.Message, sanitize.DefaultLimit)+"\n")
+	_, _ = io.WriteString(stderr, "wiz-graph-client: "+string(e.Code)+": "+sanitize.String(e.Message, sanitize.DefaultLimit)+"\n")
 	if body, ok := e.Detail["body"].(string); ok && body != "" {
 		_, _ = io.WriteString(stderr, body+"\n") // already sanitized and capped
 	}
@@ -139,7 +139,7 @@ func parse(fs *flag.FlagSet, args []string) error {
 func cmdVersion(stdout io.Writer) int {
 	in := version.Read()
 	var b strings.Builder
-	b.WriteString("wiz " + sanitize.Short(in.Version) + "\n")
+	b.WriteString("wiz-graph-client " + sanitize.Short(in.Version) + "\n")
 	b.WriteString("revision: " + sanitize.Short(in.Revision) + "\n")
 	b.WriteString("modified: " + sanitize.Short(in.Modified) + "\n")
 	b.WriteString("go: " + sanitize.Short(in.GoVersion) + " " + in.GoOS + "/" + in.GoArch + "\n")
@@ -154,7 +154,7 @@ func cmdVersion(stdout io.Writer) int {
 
 func cmdBridge(args []string, h *bridge.Handler, stdin io.Reader) int {
 	if len(args) == 0 {
-		return h.Fail(wizerr.New(wizerr.Usage, "usage: wiz bridge <gql|api-url|ensure-login|version|install>"))
+		return h.Fail(wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge <gql|api-url|ensure-login|version|install>"))
 	}
 	if f, ok := stdin.(*os.File); ok {
 		h.Interactive = isTerminal(f) && isTerminal(os.Stderr)
@@ -209,7 +209,7 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *file == "" {
-		return wizerr.New(wizerr.Usage, "usage: wiz query -f <file|-> [--vars file]")
+		return wizerr.New(wizerr.Usage, "usage: wiz-graph-client query -f <file|-> [--vars file]")
 	}
 	if *file == "-" && *vars == "-" {
 		return wizerr.New(wizerr.Usage, "stdin can be used for only one of -f and --vars")
@@ -263,7 +263,7 @@ func cmdInit(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *ws == "" {
-		return wizerr.New(wizerr.Usage, "usage: wiz init --workspace <absolute path>")
+		return wizerr.New(wizerr.Usage, "usage: wiz-graph-client init --workspace <absolute path>")
 	}
 	resolved, err := config.SaveWorkspace(*ws)
 	if err != nil {

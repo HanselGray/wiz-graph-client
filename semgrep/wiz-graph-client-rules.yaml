@@ -94,7 +94,7 @@ rules:
   - id: wizclient-r30-no-logging-packages
     languages: [go]
     severity: ERROR
-    message: the control, the binary has no log output; errors are typed values rendered by cmd/wiz.
+    message: the control, the binary has no log output; errors are typed values rendered by cmd/wiz-graph-client.
     pattern-either:
       - pattern: log.Print(...)
       - pattern: log.Printf(...)

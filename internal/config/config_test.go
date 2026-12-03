@@ -247,7 +247,7 @@ func TestHardeningTurnsCoreDumpsOff(t *testing.T) {
 
 func TestWorkspaceConfig(t *testing.T) {
 	h := testutil.NewHome(t)
-	if _, err := LoadWorkspace(); wizerr.CodeOf(err) != wizerr.ConfigInvalid || !strings.Contains(err.Error(), "wiz init --workspace") {
+	if _, err := LoadWorkspace(); wizerr.CodeOf(err) != wizerr.ConfigInvalid || !strings.Contains(err.Error(), "wiz-graph-client init --workspace") {
 		t.Fatalf("unset workspace: %v", err)
 	}
 	ws := t.TempDir()

@@ -14,7 +14,7 @@ var Version = "dev"
 // ProtocolVersion is the bridge protocol version.
 const ProtocolVersion = 1
 
-// Info is what `wiz version` prints.
+// Info is what `wiz-graph-client version` prints.
 type Info struct {
 	Version    string
 	Revision   string // vcs.revision, "unknown" when the build has none

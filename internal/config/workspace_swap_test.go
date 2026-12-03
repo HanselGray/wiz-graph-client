@@ -10,7 +10,7 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
 )
 
-// the fix (the review re-review part 4): wiz init stores a symlink-free workspace path.  LoadWorkspace used to re-resolve it on every run,
+// the fix (the review re-review part 4): wiz-graph-client init stores a symlink-free workspace path.  LoadWorkspace used to re-resolve it on every run,
 // so `mv ws ws.real && ln -s other ws` silently moved the input root to other/reports.  It now refuses.
 func TestLoadWorkspaceRefusesAStoredPathThatIsNowASymlink(t *testing.T) {
 	testutil.NewHome(t)
@@ -38,7 +38,7 @@ func TestLoadWorkspaceRefusesAStoredPathThatIsNowASymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := LoadWorkspace()
-	if wizerr.CodeOf(err) != wizerr.ConfigInvalid || got != "" || !strings.Contains(err.Error(), "wiz init --workspace") {
+	if wizerr.CodeOf(err) != wizerr.ConfigInvalid || got != "" || !strings.Contains(err.Error(), "wiz-graph-client init --workspace") {
 		t.Fatalf("a swapped workspace must be refused: %q %v", got, err)
 	}
 	// an ancestor that became a symlink is refused the same way
@@ -62,7 +62,7 @@ func TestLoadWorkspaceRefusesAStoredPathThatIsNowASymlink(t *testing.T) {
 	}
 	_ = os.Remove(base)
 	_ = os.Rename(base+".moved", base)
-	// a stored path that is not already clean is not what wiz init wrote
+	// a stored path that is not already clean is not what wiz-graph-client init wrote
 	cfg, _ := WorkspaceConfigPath()
 	for _, stored := range []string{ws + "/../ws", ws + "/", ws + "/."} {
 		if err := os.WriteFile(cfg, []byte(`{"version":1,"workspace_root":"`+stored+`"}`), 0o600); err != nil {

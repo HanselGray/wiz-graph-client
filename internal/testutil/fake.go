@@ -1,6 +1,6 @@
 // Package testutil is test support code: a fake Wiz API and IdP on loopback, and a CONNECT proxy that routes the
 // allowlisted Wiz host names to it.  It is imported only from _test.go files; a test (internal/repocheck) asserts that
-// it is not part of the wiz binary.
+// it is not part of the wiz-graph-client binary.
 //
 // How a test reaches the fake without any test hook in the production code: the binary's HTTP client
 // uses http.ProxyFromEnvironment and the system trust store, both of which honour the environment.  The fake CA is

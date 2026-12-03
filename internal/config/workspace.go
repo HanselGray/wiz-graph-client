@@ -12,7 +12,7 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
 )
 
-// Workspace root.  `wiz init --workspace <absolute path>` writes workspace_root once into config.json in
+// Workspace root.  `wiz-graph-client init --workspace <absolute path>` writes workspace_root once into config.json in
 // the state directory (~/.wiz unless WIZ_TOKEN_CACHE moves it), under the control file rules.  Every run reads it.  It is
 // not overridable per run from the CLI or the environment.
 const (
@@ -108,23 +108,23 @@ func LoadWorkspace() (string, error) {
 		return "", err
 	}
 	if !found {
-		return "", wizerr.New(wizerr.ConfigInvalid, "no workspace is configured; run: wiz init --workspace <absolute path>")
+		return "", wizerr.New(wizerr.ConfigInvalid, "no workspace is configured; run: wiz-graph-client init --workspace <absolute path>")
 	}
 	if err := strictjson.Validate(data, 4); err != nil {
-		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not valid JSON; run: wiz init --workspace <absolute path>")
+		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not valid JSON; run: wiz-graph-client init --workspace <absolute path>")
 	}
 	var wf workspaceFile
 	if err := json.Unmarshal(data, &wf); err != nil || wf.Version != workspaceConfigVer {
-		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz init --workspace <absolute path>")
+		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz-graph-client init --workspace <absolute path>")
 	}
-	// the fix: wiz init stored a path with every symlink already resolved.  If resolving it now gives a different path, the
+	// the fix: wiz-graph-client init stored a path with every symlink already resolved.  If resolving it now gives a different path, the
 	// directory was moved or replaced by a symlink since; following it would silently move the input root, so refuse.
 	stored := wf.WorkspaceRoot
 	if stored == "" || !filepath.IsAbs(stored) || filepath.Clean(stored) != stored {
-		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz init --workspace <absolute path>")
+		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz-graph-client init --workspace <absolute path>")
 	}
 	if now, rerr := filepath.EvalSymlinks(stored); rerr != nil || now != stored {
-		return "", wizerr.New(wizerr.ConfigInvalid, "the configured workspace path is now a symlink or has moved; check it, then run: wiz init --workspace <absolute path>")
+		return "", wizerr.New(wizerr.ConfigInvalid, "the configured workspace path is now a symlink or has moved; check it, then run: wiz-graph-client init --workspace <absolute path>")
 	}
 	// The stored path itself is returned, not a fresh EvalSymlinks result: re-resolving here would let a swap that lands between
 	// the check above and this line move the root (the fix under a race).

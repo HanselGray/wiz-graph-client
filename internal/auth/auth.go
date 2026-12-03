@@ -422,7 +422,7 @@ type LoginOptions struct {
 	Out io.Writer
 	// PollTimeout is the polling window in seconds (default 180).
 	PollTimeout int
-	// PersistAPIURL, when non-empty, is validated and remembered in the cache (`wiz login --api-url`).
+	// PersistAPIURL, when non-empty, is validated and remembered in the cache (`wiz-graph-client login --api-url`).
 	PersistAPIURL string
 }
 

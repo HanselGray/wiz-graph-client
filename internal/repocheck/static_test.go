@@ -67,7 +67,7 @@ func TestR5PerPackageImportAllowlist(t *testing.T) {
 	if len(pkgs) < 14 {
 		t.Fatalf("only %d packages found", len(pkgs))
 	}
-	exempt := map[string]bool{ // not part of the wiz binary: test support and the repository-level controls
+	exempt := map[string]bool{ // not part of the wiz-graph-client binary: test support and the repository-level controls
 		modPath + "/internal/testutil": true, modPath + "/internal/repocheck": true, modPath + "/tools/repocheck": true,
 	}
 	for _, p := range pkgs {
@@ -120,7 +120,7 @@ func TestR5PerPackageImportAllowlist(t *testing.T) {
 
 // RT5 / the control: the compiled non-stdlib set is exactly the documented one, and nothing banned is in the binary.
 func TestR5CompiledDependencySetOfTheBinary(t *testing.T) {
-	deps := strings.Fields(goList(t, "-deps", "./cmd/wiz"))
+	deps := strings.Fields(goList(t, "-deps", "./cmd/wiz-graph-client"))
 	var external, banned, own []string
 	for _, d := range deps {
 		switch {
@@ -208,13 +208,13 @@ func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
 		"http.Head": "the control", "http.NewRequest": "the control (use NewRequestWithContext)", "http.DefaultServeMux": "the control", "http.ListenAndServe": "the control",
 		"os.Setenv": "the control", "os.Unsetenv": "the control", "os.Environ": "the control", "os.ExpandEnv": "the control", "os.Expand": "the control",
 		"strings.NewReplacer": "the control", "reflect.ValueOf": "the control", "reflect.TypeOf": "the control", "debug.PrintStack": "the control", "debug.Stack": "the control",
-		"runtime.Stack": "the control", "runtime.Caller": "the control", "debug.SetTraceback": "the control", "os.Exit": "exit statuses are set only in cmd/wiz", "syscall.Exec": "the control", "syscall.ForkExec": "the control",
+		"runtime.Stack": "the control", "runtime.Caller": "the control", "debug.SetTraceback": "the control", "os.Exit": "exit statuses are set only in cmd/wiz-graph-client", "syscall.Exec": "the control", "syscall.ForkExec": "the control",
 		"syscall.StartProcess": "the control", "os.StartProcess": "the control", "os.Chmod": "the control", "os.Chown": "the control", "os.Lchown": "the control",
 		"os.WriteFile": "the control", "os.Create": "the control", "os.OpenFile": "the control", "os.ReadFile": "the control", "os.MkdirAll": "the control", "os.Mkdir": "the control",
 		"os.Rename": "the control", "os.Open": "the control", "ioutil.ReadFile": "the control", "ioutil.WriteFile": "the control",
 	}
 	allowedSel := map[string]map[string]bool{ // a rule is waived only where it is the designed place
-		"os.Exit":            {"cmd/wiz/main.go": true},
+		"os.Exit":            {"cmd/wiz-graph-client/main.go": true},
 		"os.OpenFile":        {"internal/securefs/securefs.go": true}, // the verified-directory open (O_NOFOLLOW|O_DIRECTORY)
 		"os.MkdirAll":        {"internal/securefs/securefs.go": true}, // creating the private directory 0700
 		"os.Mkdir":           {},
@@ -227,7 +227,7 @@ func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
 		"runtime.Caller":     {},
 		"reflect.TypeOf":     {},
 		"reflect.ValueOf":    {},
-		"debug.SetTraceback": {"cmd/wiz/main.go": true},
+		"debug.SetTraceback": {"cmd/wiz-graph-client/main.go": true},
 	}
 	bannedIdent := map[string]string{"InsecureSkipVerify": "the control", "MethodByName": "the control", "FieldByName": "the control", "Linkname": "the control"}
 	noFmtFormat := map[string]bool{"Sprintf": true, "Sprint": true, "Sprintln": true, "Errorf": true, "Fprintf": true, "Fprint": true, "Fprintln": true, "Printf": true, "Println": true, "Print": true}

@@ -1,15 +1,15 @@
-# wiz-graph-client build rules.  Every target is read-only except `build` (writes ./bin/wiz) and
-# `install` (writes ~/.wiz/bin/wiz).  Nothing here talks to Wiz.
+# wiz-graph-client build rules.  Every target is read-only except `build` (writes ./bin/wiz-graph-client) and
+# `install` (writes ~/.wiz/bin/wiz-graph-client).  Nothing here talks to Wiz.
 #
 #   make verify     go mod verify, module allowlist, toolchain minimum, environment guards
-#   make build      verify, then CGO_ENABLED=0 go build -trimpath ... -o bin/wiz
+#   make build      verify, then CGO_ENABLED=0 go build -trimpath ... -o bin/wiz-graph-client
 #   make test       go test ./... (offline; fake servers on loopback)
 #   make fuzz       go test -fuzz on the gate, the strict JSON reader and the bridge decoder (FUZZTIME, default 100000x)
 #   make cover      statement coverage per package
 #   make static     go vet, staticcheck, gosec, govulncheck (source and binary) at the pinned versions below
 #   make pytest     the Python bridge tests (stdlib unittest)
 #   make hash       the control security-critical hash;  make approved  compares it with security/hash-record.txt
-#   make install    copy bin/wiz to ~/.wiz/bin/wiz (0700 directory, 0755 file) and install bridge.py with it
+#   make install    copy bin/wiz-graph-client to ~/.wiz/bin/wiz-graph-client (0700 directory, 0755 file) and install bridge.py with it
 #
 # Tool versions are pinned here and are NOT in go.mod: the tools are fetched with `go run <tool>@<version>` from
 # proxy.golang.org (checksum database on) and are never linked into the binary.
@@ -51,9 +51,9 @@ verify: guard
 
 build: verify
 	@mkdir -p bin
-	go build -trimpath -ldflags "-s -w -X $(MODULE)/internal/version.Version=$(VERSION)" -o bin/wiz ./cmd/wiz
-	@sha256sum bin/wiz
-	@go version -m bin/wiz | head -3
+	go build -trimpath -ldflags "-s -w -X $(MODULE)/internal/version.Version=$(VERSION)" -o bin/wiz-graph-client ./cmd/wiz-graph-client
+	@sha256sum bin/wiz-graph-client
+	@go version -m bin/wiz-graph-client | head -3
 
 test: guard
 	go test -count=1 ./...
@@ -73,7 +73,7 @@ static: vet build
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
 	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet -exclude-dir=semgrep ./...
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -mode=binary bin/wiz
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -mode=binary bin/wiz-graph-client
 
 pytest:
 	PYTHONDONTWRITEBYTECODE=1 python3 -I python/tests/run-tests.py -v < /dev/null
@@ -86,8 +86,8 @@ approved:
 
 install: build
 	install -d -m 0700 $$HOME/.wiz $$HOME/.wiz/bin
-	install -m 0755 bin/wiz $$HOME/.wiz/bin/wiz
-	$$HOME/.wiz/bin/wiz version | head -3
+	install -m 0755 bin/wiz-graph-client $$HOME/.wiz/bin/wiz-graph-client
+	$$HOME/.wiz/bin/wiz-graph-client version | head -3
 
 clean:
 	rm -rf bin

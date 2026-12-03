@@ -37,7 +37,7 @@ func goTool() string {
 // buildWiz builds the binary the way the Makefile does: CGO off, trimpath, readonly modules.
 func buildWiz(dir, name string) (string, error) {
 	out := filepath.Join(dir, name)
-	cmd := exec.Command(goTool(), "build", "-trimpath", "-ldflags", "-s -w -X github.com/HanselGray/wiz-graph-ql-client/internal/version.Version=v0.0.0-test", "-o", out, "./cmd/wiz")
+	cmd := exec.Command(goTool(), "build", "-trimpath", "-ldflags", "-s -w -X github.com/HanselGray/wiz-graph-ql-client/internal/version.Version=v0.0.0-test", "-o", out, "./cmd/wiz-graph-client")
 	cmd.Dir = testutil.RepoRoot()
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-mod=readonly")
 	if b, err := cmd.CombinedOutput(); err != nil {
@@ -56,9 +56,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	defer os.RemoveAll(dir)
-	wizBin, err = buildWiz(dir, "wiz")
+	wizBin, err = buildWiz(dir, "wiz-graph-client")
 	if err != nil {
-		os.Stderr.WriteString("cannot build the wiz binary: " + err.Error())
+		os.Stderr.WriteString("cannot build the wiz-graph-client binary: " + err.Error())
 		os.Exit(1)
 	}
 	os.Exit(testutil.Main(m))
@@ -185,7 +185,7 @@ func TestVersionReportsTheBuildIdentity(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"wiz v0.0.0-test", "revision: ", "modified: ", "go: go1.", "cgo: 0", "protocol: 1", "module: github.com/vektah/gqlparser/v2@v2.5.64"} {
+	for _, want := range []string{"wiz-graph-client v0.0.0-test", "revision: ", "modified: ", "go: go1.", "cgo: 0", "protocol: 1", "module: github.com/vektah/gqlparser/v2@v2.5.64"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("missing %q in:\n%s", want, r.stdout)
 		}
@@ -202,7 +202,7 @@ func TestUsageErrors(t *testing.T) {
 			t.Errorf("%v: %+v", args, r)
 		}
 	}
-	if r := wiz(t, nil, "", "--help"); r.code != 0 || !strings.Contains(r.stdout, "usage: wiz") {
+	if r := wiz(t, nil, "", "--help"); r.code != 0 || !strings.Contains(r.stdout, "usage: wiz-graph-client") {
 		t.Errorf("%+v", r)
 	}
 	// no flag accepts a token
@@ -289,7 +289,7 @@ func TestQueryInputFilesFollowR25(t *testing.T) {
 	apiOK(e.f)
 	// without a workspace a file path is refused with instructions
 	r := wiz(t, nil, "", "query", "-f", "/tmp/whatever.graphql")
-	if r.code != wizerr.ExitStatus(wizerr.ConfigInvalid) || !strings.Contains(r.stderr, "wiz init --workspace") {
+	if r.code != wizerr.ExitStatus(wizerr.ConfigInvalid) || !strings.Contains(r.stderr, "wiz-graph-client init --workspace") {
 		t.Fatalf("%+v", r)
 	}
 	ws := e.workspace(t)
@@ -338,7 +338,7 @@ func TestQueryErrorsAreOneLineAndShowTheCappedBody(t *testing.T) {
 		testutil.JSON(w, 400, map[string]any{"errors": []any{map[string]any{"message": "Field 'bogus' is not defined\x1b[31m"}}})
 	})
 	r := wiz(t, nil, "{ bogus }", "query", "-f", "-")
-	if r.code != wizerr.ExitStatus(wizerr.HTTPError) || !strings.Contains(r.stderr, "wiz: HTTP_ERROR: HTTP 400 from Wiz GraphQL.") || strings.ContainsRune(r.stderr, 0x1b) {
+	if r.code != wizerr.ExitStatus(wizerr.HTTPError) || !strings.Contains(r.stderr, "wiz-graph-client: HTTP_ERROR: HTTP 400 from Wiz GraphQL.") || strings.ContainsRune(r.stderr, 0x1b) {
 		t.Fatalf("%+v", r)
 	}
 	if !strings.Contains(r.stderr, "Field 'bogus' is not defined") {
@@ -432,7 +432,7 @@ func TestBridgeRefreshRaceAcrossRealProcessesExactlyOneRefresh(t *testing.T) {
 	close(start)
 	wg.Wait()
 	if refreshes != 1 {
-		t.Fatalf("%d refreshes across %d wiz processes", refreshes, n)
+		t.Fatalf("%d refreshes across %d wiz-graph-client processes", refreshes, n)
 	}
 	for _, c := range codes {
 		if c != 0 {

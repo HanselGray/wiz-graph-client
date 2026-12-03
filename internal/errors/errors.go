@@ -1,5 +1,5 @@
 // Package wizerr defines the one error type of the wiz client: a stable code, a sanitized one-line message and an
-// optional detail map.  Library code returns these; only cmd/wiz turns a code into an exit status.
+// optional detail map.  Library code returns these; only cmd/wiz-graph-client turns a code into an exit status.
 //
 // Messages and detail values are built only from constants and from strings that already passed through
 // internal/sanitize.  Nothing here formats a token.

@@ -1,6 +1,6 @@
 // Package bridge is the binary side of the Python bridge protocol (design 3.5, the control, protocol version 1).
 //
-// Every old call is its own `wiz bridge <op>` process: a JSON request on stdin, a JSON envelope on stdout, an exit
+// Every old call is its own `wiz-graph-client bridge <op>` process: a JSON request on stdin, a JSON envelope on stdout, an exit
 // status from the stable code table, one human line on stderr.  All security controls run here, in the binary: the
 // read-only gate, the host allowlist, tokens, retries, the rate limit.  No op takes or returns a token.
 //
@@ -141,7 +141,7 @@ func DecodeAPIURLRequest(data []byte) (*APIURLRequest, error) {
 	return &APIURLRequest{APIURL: req.APIURL}, nil
 }
 
-// Handler runs bridge ops.  The fields are filled by cmd/wiz.
+// Handler runs bridge ops.  The fields are filled by cmd/wiz-graph-client.
 type Handler struct {
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -199,7 +199,7 @@ func (h *Handler) Fail(err error) int {
 		_, _ = h.Stdout.Write(append(out, '\n'))
 	}
 	// the stderr line is one line: LF, CR and every other control character are escaped
-	_, _ = io.WriteString(h.Stderr, "wiz: "+string(e.Code)+": "+sanitize.String(e.Message, sanitize.DefaultLimit)+"\n")
+	_, _ = io.WriteString(h.Stderr, "wiz-graph-client: "+string(e.Code)+": "+sanitize.String(e.Message, sanitize.DefaultLimit)+"\n")
 	return wizerr.ExitStatus(e.Code)
 }
 
@@ -330,11 +330,11 @@ func (h *Handler) install(args []string) error {
 			dest = args[i+1]
 			i++
 		default:
-			return wizerr.New(wizerr.Usage, "usage: wiz bridge install --dest <directory>")
+			return wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge install --dest <directory>")
 		}
 	}
 	if dest == "" {
-		return wizerr.New(wizerr.Usage, "usage: wiz bridge install --dest <directory>")
+		return wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge install --dest <directory>")
 	}
 	d, err := securefs.OpenDir(dest, securefs.InstallDir, false)
 	if err != nil {

@@ -1,6 +1,6 @@
 // Package repocheck holds the repository-level controls that are not part of the binary: the module-path allowlist of
 // and the security-critical hash of the control.  It is used by `go test` and by tools/repocheck, which
-// CI runs before every build.  It is not linked into the wiz binary (an RT5 test asserts that).
+// CI runs before every build.  It is not linked into the wiz-graph-client binary (an RT5 test asserts that).
 //
 // Standard library only.
 package repocheck

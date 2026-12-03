@@ -49,7 +49,7 @@ func TestFaultChildBody(t *testing.T) {
 	if len(canary) < 16 {
 		os.Exit(70)
 	}
-	debug.SetTraceback("none") // what cmd/wiz main does; it cannot lower the default level (traceback_test.go in internal/config)
+	debug.SetTraceback("none") // what cmd/wiz-graph-client main does; it cannot lower the default level (traceback_test.go in internal/config)
 	debug.SetMaxStack(1 << 20)
 	token := "eyJhbGciOiJub25lIn0.eyJhIjoxfQ." + canary
 	k := newTok()

@@ -14,7 +14,7 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
 )
 
-// The same command paths as main_test.go, driven in-process through run() so that statement coverage of cmd/wiz is
+// The same command paths as main_test.go, driven in-process through run() so that statement coverage of cmd/wiz-graph-client is
 // measured (a child process is not counted by `go test -cover`).
 
 func do(t *testing.T, stdin string, args ...string) (int, string, string) {
@@ -36,11 +36,11 @@ func TestInProcessVersionHelpAndUsage(t *testing.T) {
 	if st, out, _ := do(t, "", "version"); st != 0 || !strings.Contains(out, "protocol: 1") {
 		t.Fatalf("%d %q", st, out)
 	}
-	if st, out, _ := do(t, "", "help"); st != 0 || !strings.Contains(out, "usage: wiz") {
+	if st, out, _ := do(t, "", "help"); st != 0 || !strings.Contains(out, "usage: wiz-graph-client") {
 		t.Fatalf("%d %q", st, out)
 	}
 	for _, args := range [][]string{{}, {"nope"}, {"query"}, {"query", "-f"}, {"query", "x"}, {"init"}, {"login", "--token", "x"}, {"bridge"}, {"query", "-f", "-", "--vars", "-"}} {
-		if st, _, errs := do(t, "", args...); st != 2 || !strings.Contains(errs, "wiz:") && !strings.Contains(errs, "usage") {
+		if st, _, errs := do(t, "", args...); st != 2 || !strings.Contains(errs, "wiz-graph-client:") && !strings.Contains(errs, "usage") {
 			t.Errorf("%v: %d %q", args, st, errs)
 		}
 	}
@@ -51,7 +51,7 @@ func TestInProcessInitAndQuery(t *testing.T) {
 	e := setup(t)
 	e.h.WriteCache(t, testutil.GoodCache("Q", "https://api.us17.app.wiz.io/graphql"))
 	apiOK(e.f)
-	if st, _, errs := do(t, "", "query", "-f", "/tmp/x.graphql"); st != wizerr.ExitStatus(wizerr.ConfigInvalid) || !strings.Contains(errs, "wiz init --workspace") {
+	if st, _, errs := do(t, "", "query", "-f", "/tmp/x.graphql"); st != wizerr.ExitStatus(wizerr.ConfigInvalid) || !strings.Contains(errs, "wiz-graph-client init --workspace") {
 		t.Fatalf("%d %q", st, errs)
 	}
 	ws := t.TempDir()
@@ -168,7 +168,7 @@ func TestInProcessBridge(t *testing.T) {
 func TestFinishPrintsBodyAndMapsNonWizErrors(t *testing.T) {
 	var b bytes.Buffer
 	st := finish(wizerr.New(wizerr.HTTPError, "HTTP 400 from Wiz GraphQL.").WithDetail("body", "{\n  \"a\": 1\n}"), &b)
-	if st != 6 || !strings.Contains(b.String(), "wiz: HTTP_ERROR: HTTP 400") || !strings.Contains(b.String(), "\"a\": 1") {
+	if st != 6 || !strings.Contains(b.String(), "wiz-graph-client: HTTP_ERROR: HTTP 400") || !strings.Contains(b.String(), "\"a\": 1") {
 		t.Fatalf("%d %q", st, b.String())
 	}
 	b.Reset()

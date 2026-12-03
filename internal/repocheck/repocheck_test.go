@@ -107,7 +107,7 @@ func TestOnlyTheDocumentedModulesAreInTheBuildList(t *testing.T) {
 		t.Fatal("gqlparser missing")
 	}
 	// / the control: neither yaml module is linked in Phase 1 (only internal/tpl may import yaml, and it does not exist yet)
-	if strings.Contains(goList(t, "-deps", "./cmd/wiz"), "yaml") {
+	if strings.Contains(goList(t, "-deps", "./cmd/wiz-graph-client"), "yaml") {
 		t.Fatal("a yaml package is in the Phase 1 binary")
 	}
 }
@@ -122,7 +122,7 @@ func TestEveryCoreFileIsListed(t *testing.T) {
 		t.Fatalf("not in SECURITY-CRITICAL.txt: %v", missing)
 	}
 	list, _ := ReadList(root())
-	for _, must := range []string{"go.mod", "go.sum", "python/bridge.py", "cmd/wiz/main.go", "internal/gate/gate.go", "internal/netio/netio.go", "internal/auth/auth.go", "internal/securefs/securefs.go"} {
+	for _, must := range []string{"go.mod", "go.sum", "python/bridge.py", "cmd/wiz-graph-client/main.go", "internal/gate/gate.go", "internal/netio/netio.go", "internal/auth/auth.go", "internal/securefs/securefs.go"} {
 		found := false
 		for _, l := range list {
 			found = found || l == must

@@ -85,7 +85,7 @@ func (r result) fail(t *testing.T, code wizerr.Code) envelope {
 	if e.OK || e.Error == nil || e.Error.Code != string(code) || r.status != wizerr.ExitStatus(code) {
 		t.Fatalf("want %s (exit %d), got status %d, stdout %q, stderr %q", code, wizerr.ExitStatus(code), r.status, r.stdout, r.stderr)
 	}
-	if !strings.HasPrefix(r.stderr, "wiz: "+string(code)+": ") || strings.Count(r.stderr, "\n") != 1 {
+	if !strings.HasPrefix(r.stderr, "wiz-graph-client: "+string(code)+": ") || strings.Count(r.stderr, "\n") != 1 {
 		t.Fatalf("stderr is not one human line: %q", r.stderr)
 	}
 	return e
