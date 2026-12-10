@@ -31,7 +31,7 @@ func TestTheBuildGuardFiresOnAHostileEnvironment(t *testing.T) {
 		// and its follow-up: each of these substituted code with a green guard before
 		"refused: env: GOWORK=<file>", "refused: go.work in the repository root", "refused: go.work in a parent directory",
 		"refused: env: GOROOT=<other tree>", "refused: env: GOCACHEPROG", "refused: env: GOEXPERIMENT", "refused: env: GO111MODULE=off",
-		"refused: env: GOTOOLCHAIN=go1.27.4+path", "refused: GOENV: GOFLAGS=-overlay", "refused: GOENV: GOFLAGS=-toolexec",
+		"refused: env: GOTOOLCHAIN=go1.27.5+path", "refused: GOENV: GOFLAGS=-overlay", "refused: GOENV: GOFLAGS=-toolexec",
 		"passes: repository copy without go.work"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("self-test output lacks %q:\n%s", want, out)
