@@ -20,7 +20,7 @@ make test         # offline, uses fake servers on loopback
 | Command | What it does |
 |---|---|
 | `wiz-graph-client login [--profile p] [--api-url url]` | Starts the device-code login in your browser. It is the only command that stores an API endpoint. |
-| `wiz-graph-client query -f <file\|-> [--vars file] [--op name] [--compact] [--profile p] [--api-url url]` | Sends one read-only query and prints the JSON result. `--compact` prints one line. |
+| `wiz-graph-client query -f <file\|-> [--vars file] [--op name] [--compact] [--check] [--profile p] [--api-url url]` | Sends one read-only query and prints the JSON result. `--compact` prints one line. `--check` validates the file and the gate and sends nothing. |
 | `wiz-graph-client init --workspace <absolute path>` | Sets the workspace root once. Query and variable files must sit under `<workspace>/reports/`. |
 | `wiz-graph-client bridge <gql\|api-url\|ensure-login\|version>` | Machine interface for wrapper programs. It reads one JSON request on stdin and writes one JSON envelope on stdout. |
 | `wiz-graph-client version` | Prints the version, the VCS revision, the Go version and the module list. |
@@ -45,6 +45,44 @@ The client reads these environment variables, and none of them holds a credentia
 | `WIZ_RATE_LIMIT_RPS` | Requests per second across all processes. The default is 2 and 0 turns the limiter off. |
 
 Go also reads `HOME`, `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`.
+
+### Query files in KYAML, YAML or JSON
+
+`query -f` takes GraphQL text, or a spec file that carries the query. A spec has three keys: `query`, a string or a list of strings that are joined with line feeds; `variables`, a mapping; and `operation`, a name. Paging, output and every other option stay command-line flags.
+
+The file is a spec when, after blank lines and comments, it starts with a `---` line or with a mapping whose first key is `query`, `variables` or `operation`, with or without braces. Everything else is GraphQL. A GraphQL shorthand query such as `{ query: projects { id } }`, where `query` is an alias, stays GraphQL, because inside braces the colon must be followed by something that cannot start a GraphQL name. In a spec, write the first key as `query` and quote its value.
+
+Agents should write specs in KYAML, the always-flow style that Kubernetes 1.34 uses: one mapping in braces, double-quoted strings, trailing commas. Double quotes avoid YAML's implicit typing, where `no` or `on` can turn into a boolean in some readers.
+
+```yaml
+{
+  query: [
+    "query Issues($first: Int, $severity: [Severity!]) {",
+    "  issuesV2(first: $first, filterBy: { severity: $severity }) { totalCount nodes { id } }",
+    "}",
+  ],
+  variables: { first: 5, severity: ["CRITICAL"], },
+  operation: "Issues",
+}
+```
+
+Block YAML and JSON work too:
+
+```yaml
+query: |
+  query Issues($first: Int) { issuesV2(first: $first) { totalCount } }
+variables:
+  first: 5
+```
+
+The reader is `go.yaml.in/yaml/v3` into a node tree, which `internal/yamlspec` walks itself. It refuses a second document, anchors, aliases, `<<` merge keys, tags outside the core schema, keys that are not strings, duplicate keys, NaN and infinity, integers outside int64, nesting over 20 levels and files over 256 KiB. Untagged scalars follow the core schema, so `no` and `on` stay strings. A refusal is one line with the file name, the line and column when the YAML reader gives them, the path of the value and the problem:
+
+```text
+wiz-graph-client: USAGE: query: spec.yaml:5:5: variables.filter: duplicate key "severity"; keep one
+wiz-graph-client: USAGE: query: spec.yaml:2:1: unknown field "variabels" (valid: query, variables, operation); did you mean "variables"?
+```
+
+Setting variables in the file and with `--vars`, or the operation in the file and with `--op`, is a usage error; the two are never merged. `query --check -f <file>` works on every form, needs no login and opens no connection. It prints one JSON line that names the form it found (`graphql`, `yaml` or `json`), the operation and the variable names, followed by the gated query and the variables.
 
 ### Help for agents
 
