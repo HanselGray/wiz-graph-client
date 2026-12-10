@@ -23,7 +23,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/repocheck"
+	"github.com/HanselGray/wiz-graph-client/internal/repocheck"
 )
 
 func root() string {

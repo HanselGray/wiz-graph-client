@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 type urlCases struct {

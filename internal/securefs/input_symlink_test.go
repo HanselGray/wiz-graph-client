@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 // No symlink leads OUTSIDE the input root.  The root is the

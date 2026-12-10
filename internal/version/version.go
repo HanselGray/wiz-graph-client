@@ -2,7 +2,7 @@
 
 // Package version carries the build identity.  Version is set at link time:
 //
-//	-ldflags "-X github.com/HanselGray/wiz-graph-ql-client/internal/version.Version=<git describe>"
+//	-ldflags "-X github.com/HanselGray/wiz-graph-client/internal/version.Version=<git describe>"
 package version
 
 import (

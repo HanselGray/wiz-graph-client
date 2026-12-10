@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 var wizBin string
@@ -39,7 +39,7 @@ func goTool() string {
 // buildWiz builds the binary the way the Makefile does: CGO off, trimpath, readonly modules.
 func buildWiz(dir, name string) (string, error) {
 	out := filepath.Join(dir, name)
-	cmd := exec.Command(goTool(), "build", "-trimpath", "-ldflags", "-s -w -X github.com/HanselGray/wiz-graph-ql-client/internal/version.Version=v0.0.0-test", "-o", out, "./cmd/wiz-graph-client")
+	cmd := exec.Command(goTool(), "build", "-trimpath", "-ldflags", "-s -w -X github.com/HanselGray/wiz-graph-client/internal/version.Version=v0.0.0-test", "-o", out, "./cmd/wiz-graph-client")
 	cmd.Dir = testutil.RepoRoot()
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-mod=readonly")
 	if b, err := cmd.CombinedOutput(); err != nil {

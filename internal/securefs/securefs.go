@@ -32,8 +32,8 @@ import (
 	"syscall"
 	"time"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 )
 
 // DirPolicy selects the directory check.

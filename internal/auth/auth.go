@@ -38,11 +38,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/netio"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/securefs"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/netio"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/securefs"
 )
 
 var (

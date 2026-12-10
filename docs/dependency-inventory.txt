@@ -1,6 +1,6 @@
 # Dependency inventory, generated 2026-12-10 with go1.27.5
 # go list -m all (module graph; only the packages named below are compiled into the binary)
-github.com/HanselGray/wiz-graph-ql-client
+github.com/HanselGray/wiz-graph-client
 github.com/agnivade/levenshtein v1.2.2
 github.com/stretchr/testify v1.12.1
 github.com/vektah/gqlparser/v2 v2.5.64

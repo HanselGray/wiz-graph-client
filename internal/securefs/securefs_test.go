@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 func privDir(t *testing.T) string {

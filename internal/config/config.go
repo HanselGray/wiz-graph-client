@@ -25,8 +25,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 )
 
 // Auth host: a constant, not overridable.

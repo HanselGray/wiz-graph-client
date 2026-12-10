@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-const modPath = "github.com/HanselGray/wiz-graph-ql-client"
+const modPath = "github.com/HanselGray/wiz-graph-client"
 
 type pkgInfo struct {
 	ImportPath string

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 // The input root used to be resolved early and opened later BY PATH, so renaming <workspace>/reports

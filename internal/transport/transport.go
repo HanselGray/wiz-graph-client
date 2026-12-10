@@ -28,11 +28,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/gate"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/netio"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/gate"
+	"github.com/HanselGray/wiz-graph-client/internal/netio"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 )
 
 // TokenSource is what the transport needs from auth.  Implementations never log or print a token.

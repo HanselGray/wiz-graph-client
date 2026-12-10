@@ -26,13 +26,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/auth"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/transport"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
+	"github.com/HanselGray/wiz-graph-client/internal/auth"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/strictjson"
+	"github.com/HanselGray/wiz-graph-client/internal/transport"
+	"github.com/HanselGray/wiz-graph-client/internal/version"
 )
 
 // Protocol is the bridge protocol version.

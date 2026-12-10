@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 func TestAFinalComponentSymlinkIntoAProtectedDirectoryInsideTheRootIsRefused(t *testing.T) {

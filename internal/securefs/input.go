@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 // Input files.

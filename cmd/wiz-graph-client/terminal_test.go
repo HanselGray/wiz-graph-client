@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 // isTerminal must be a real terminal test.  /dev/null is a character device and used to count as one.

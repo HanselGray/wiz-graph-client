@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 )
 
 // The command table is the single source for flag parsing, the text help and the JSON help, so the three cannot drift apart.

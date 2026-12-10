@@ -32,10 +32,10 @@ import (
 	"github.com/vektah/gqlparser/v2/lexer"
 	"github.com/vektah/gqlparser/v2/parser"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/strictjson"
 )
 
 // parseFn is the parse step.  It is a variable only so that the panic-to-refusal rule can be tested by

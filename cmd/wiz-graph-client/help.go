@@ -9,9 +9,9 @@ import (
 	"sort"
 	"strings"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/version"
 )
 
 // errHelp means the caller asked for help; run prints it and exits with status 0.

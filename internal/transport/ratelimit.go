@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/securefs"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	"github.com/HanselGray/wiz-graph-client/internal/securefs"
 )
 
 // maxHorizon bounds how far in the future a recorded slot is believed.  A larger value means the state file is

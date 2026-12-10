@@ -31,10 +31,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/version"
 )
 
 // Result is a minimal response snapshot.  Its String form shows the status only, never headers or a body.

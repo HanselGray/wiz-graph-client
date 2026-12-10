@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 // The same command paths as main_test.go, driven in-process through run() so that statement coverage of cmd/wiz-graph-client is

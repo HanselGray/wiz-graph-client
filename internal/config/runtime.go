@@ -6,7 +6,7 @@ import (
 	"os"
 	"syscall"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 // RefusedEnv are the Go runtime knobs the binary will not start with.  GODEBUG can switch on http2debug header

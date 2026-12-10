@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 // An unrecoverable fault prints the faulting goroutine's stack and exits with status 2.  The

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 func root() string { return testutil.RepoRoot() }
@@ -96,7 +96,7 @@ func TestOnlyTheDocumentedModulesAreInTheBuildList(t *testing.T) {
 	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
 		got[strings.Fields(l)[0]] = true
 	}
-	delete(got, "github.com/HanselGray/wiz-graph-ql-client")
+	delete(got, "github.com/HanselGray/wiz-graph-client")
 	for p := range got {
 		if !AllowedModules[p] {
 			t.Errorf("module %s is in the build list and not on the allowlist", p)

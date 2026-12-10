@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 // Differential corpus dump.  Skipped unless WIZ_DIFF_OUT names an output file.  It writes one JSON object per line:

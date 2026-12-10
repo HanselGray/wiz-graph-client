@@ -1,4 +1,4 @@
-module github.com/HanselGray/wiz-graph-ql-client
+module github.com/HanselGray/wiz-graph-client
 
 go 1.25
 

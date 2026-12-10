@@ -9,8 +9,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 // checkInvariants is the property every document must satisfy, accepted or refused.

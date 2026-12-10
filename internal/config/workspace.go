@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/securefs"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/securefs"
+	"github.com/HanselGray/wiz-graph-client/internal/strictjson"
 )
 
 // Workspace root.  `wiz-graph-client init --workspace <absolute path>` writes workspace_root once into config.json in

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/testutil"
 )
 
 // The overview stays small enough to read at the start of every agent session.  The budget grows only with a new command.

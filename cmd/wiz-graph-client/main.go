@@ -19,15 +19,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/HanselGray/wiz-graph-ql-client/internal/auth"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/bridge"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/config"
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/sanitize"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/securefs"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/strictjson"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/transport"
-	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
+	"github.com/HanselGray/wiz-graph-client/internal/auth"
+	"github.com/HanselGray/wiz-graph-client/internal/bridge"
+	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/securefs"
+	"github.com/HanselGray/wiz-graph-client/internal/strictjson"
+	"github.com/HanselGray/wiz-graph-client/internal/transport"
+	"github.com/HanselGray/wiz-graph-client/internal/version"
 )
 
 // hardening is the start-up check (GODEBUG, GOTRACEBACK, core dumps).  It is a variable only so that this package's own tests can inject a panic and

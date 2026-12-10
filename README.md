@@ -7,8 +7,8 @@ wiz-graph-client is a command-line client for the Wiz GraphQL API. It is a singl
 You need Go 1.27.5 or later, and `make`. With the default `GOTOOLCHAIN=auto`, the `go` command downloads the toolchain named in `go.mod` from `proxy.golang.org` and checks it against `sum.golang.org`.
 
 ```sh
-git clone https://github.com/HanselGray/wiz-graph-ql-client.git
-cd wiz-graph-ql-client
+git clone https://github.com/HanselGray/wiz-graph-client.git
+cd wiz-graph-client
 make build        # writes bin/wiz-graph-client
 make test         # offline, uses fake servers on loopback
 ```

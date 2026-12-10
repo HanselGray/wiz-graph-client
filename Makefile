@@ -20,7 +20,7 @@
 
 SHELL := /bin/bash
 
-MODULE      := github.com/HanselGray/wiz-graph-ql-client
+MODULE      := github.com/HanselGray/wiz-graph-client
 VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # OUT and BUILDVCS exist for the release build (scripts/release-inner.sh builds into /out with -buildvcs=true, which fails when there is no git
 # checkout instead of silently leaving the revision out).  Plain `make build` keeps its old behaviour.

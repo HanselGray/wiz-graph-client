@@ -5,7 +5,7 @@ package config
 import (
 	"regexp"
 
-	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 )
 
 // Token character sets.  A token that carries whitespace, CR/LF or any other character outside

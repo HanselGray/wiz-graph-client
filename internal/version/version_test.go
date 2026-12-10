@@ -13,7 +13,7 @@ func TestReadReportsTheBuildIdentity(t *testing.T) {
 	if in.Version != Version || in.GoVersion != runtime.Version() || in.GoOS != runtime.GOOS || in.GoArch != runtime.GOARCH {
 		t.Fatalf("%+v", in)
 	}
-	if len(in.Modules) == 0 || !strings.Contains(in.Modules[0], "wiz-graph-ql-client") {
+	if len(in.Modules) == 0 || !strings.Contains(in.Modules[0], "wiz-graph-client") {
 		t.Fatalf("the main module is listed first: %v", in.Modules)
 	}
 	if ProtocolVersion != 1 {
