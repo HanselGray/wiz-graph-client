@@ -51,6 +51,9 @@ internal/transport/ratelimit.go
 internal/transport/transport.go
 internal/gate/gate.go
 internal/bridge/bridge.go
+internal/preset/preset.go
+internal/preset/defs.go
+internal/preset/run.go
 internal/version/version.go
 
 # Enforcement: the gate tests (corpus, oracle, fuzz, differential dump), the repository enforcement tests and tooling (static
@@ -78,6 +81,8 @@ internal/transport/transport_test.go
 internal/transport/ratelimit_test.go
 internal/bridge/bridge_test.go
 internal/bridge/escaped_test.go
+internal/preset/preset_test.go
+internal/preset/run_test.go
 internal/securefs/securefs_test.go
 internal/securefs/extra_test.go
 internal/securefs/fstat_test.go
