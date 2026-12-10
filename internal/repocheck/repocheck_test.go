@@ -108,9 +108,11 @@ func TestOnlyTheDocumentedModulesAreInTheBuildList(t *testing.T) {
 	if !got["github.com/vektah/gqlparser/v2"] {
 		t.Fatal("gqlparser missing")
 	}
-	// neither yaml module is linked into the binary (only a future internal/tpl may import yaml)
-	if strings.Contains(goList(t, "-deps", "./cmd/wiz-graph-client"), "yaml") {
-		t.Fatal("a yaml package is in the binary")
+	// the one YAML package in the binary is go.yaml.in/yaml/v3, imported only by internal/yamlspec (static_test checks the importer)
+	for _, d := range strings.Fields(goList(t, "-deps", "./cmd/wiz-graph-client")) {
+		if strings.Contains(d, "yaml") && d != "go.yaml.in/yaml/v3" && !strings.HasSuffix(d, "/internal/yamlspec") {
+			t.Fatalf("an unexpected yaml package is in the binary: %s", d)
+		}
 	}
 }
 

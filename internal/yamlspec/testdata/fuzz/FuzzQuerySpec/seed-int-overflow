@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("query: x\nvariables: { a: 9223372036854775808, b: .inf, c: .nan }\n")

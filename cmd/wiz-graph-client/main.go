@@ -13,8 +13,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -29,6 +31,7 @@ import (
 	"github.com/HanselGray/wiz-graph-client/internal/strictjson"
 	"github.com/HanselGray/wiz-graph-client/internal/transport"
 	"github.com/HanselGray/wiz-graph-client/internal/version"
+	"github.com/HanselGray/wiz-graph-client/internal/yamlspec"
 )
 
 // hardening is the start-up check (GODEBUG, GOTRACEBACK, core dumps).  It is a variable only so that this package's own tests can inject a panic and
@@ -230,23 +233,46 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		c, _ := findCmd("query")
 		return usageErr(c, "stdin can be used for only one of -f and --vars; put the variables in a file")
 	}
-	doc, err := readInput(file, stdin, config.MaxDocBytes)
+	raw, err := readInput(file, stdin, config.MaxDocBytes)
 	if err != nil {
 		return err
 	}
+	// The file is GraphQL, or a YAML or JSON spec that carries the query (see internal/yamlspec).
+	loaded, lerr := yamlspec.Load(raw)
+	if lerr != nil {
+		return specError(file, lerr)
+	}
+	doc, form := loaded.Doc, loaded.Form
 	var variables json.RawMessage
+	op := v.s("op")
+	if form != "graphql" {
+		c, _ := findCmd("query")
+		if loaded.Variables != nil && vars != "" {
+			return usageErr(c, "the file sets variables and --vars is given too; keep one")
+		}
+		if loaded.Operation != "" && op != "" {
+			return usageErr(c, "the file sets operation and --op is given too; keep one")
+		}
+		variables = loaded.Variables
+		if loaded.Operation != "" {
+			op = loaded.Operation
+		}
+	}
 	if vars != "" {
-		raw, verr := readInput(vars, stdin, config.MaxVariablesBytes)
+		vraw, verr := readInput(vars, stdin, config.MaxVariablesBytes)
 		if verr != nil {
 			return verr
 		}
-		if variables, verr = strictjson.Compact(raw, config.MaxVariablesDepth); verr != nil {
+		if variables, verr = strictjson.Compact(vraw, config.MaxVariablesDepth); verr != nil {
 			return wizerr.New(wizerr.Usage, "variables file is not strict JSON: "+sanitize.String(verr.Error(), 80)+". Fix the file; it must be one JSON object with no duplicate keys")
 		}
 	}
 	var opName *string
-	if op := v.s("op"); op != "" {
+	if op != "" {
 		opName = &op
+	}
+	if v.b("check") {
+		return printQueryCheck(doc, variables, opName, form, stdout)
 	}
 	a, err := auth.New(v.s("profile"))
 	if err != nil {
@@ -260,7 +286,7 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	defer cancel()
 	apiURL := v.s("api-url")
 	apiFn := func() (string, error) { return a.ResolveAPIURL(apiURL) }
-	data, err := transport.New(a, apiFn, limiter).Gql(ctx, string(doc), variables, opName)
+	data, err := transport.New(a, apiFn, limiter).Gql(ctx, doc, variables, opName)
 	if err != nil {
 		return err
 	}
@@ -279,6 +305,26 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	// The data may carry control characters inside strings; the output is ASCII JSON, so none reach the terminal.
 	_, _ = stdout.Write(append(sanitize.ASCIIJSON(buf.Bytes()), '\n'))
 	return nil
+}
+
+// specError words a refusal of a spec file as one USAGE line: the file name, then the position and the path, then the problem.
+func specError(file string, err error) error {
+	var se *yamlspec.Error
+	if !errors.As(err, &se) {
+		return wizerr.New(wizerr.Internal, "internal error")
+	}
+	name := "stdin"
+	if file != "-" {
+		name = sanitize.String(filepath.Base(file), 40)
+	}
+	if se.Limit {
+		return wizerr.New(wizerr.LimitExceeded, "query: "+name+": "+se.Msg)
+	}
+	sep := ":"
+	if se.Line == 0 {
+		sep = ": "
+	}
+	return wizerr.New(wizerr.Usage, "query: "+name+sep+se.Error())
 }
 
 func cmdInit(args []string, stdout, stderr io.Writer) error {

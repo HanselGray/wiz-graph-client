@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"query\":\"query Q($a: Int) { x(a: $a) }\",\"variables\":{\"a\":1},\"operation\":\"Q\"}")

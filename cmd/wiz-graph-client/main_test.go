@@ -187,13 +187,13 @@ func TestVersionReportsTheBuildIdentity(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"wiz-graph-client v0.0.0-test", "revision: ", "modified: ", "go: go1.", "cgo: 0", "protocol: 1", "module: github.com/vektah/gqlparser/v2@v2.5.64"} {
+	for _, want := range []string{"wiz-graph-client v0.0.0-test", "revision: ", "modified: ", "go: go1.", "cgo: 0", "protocol: 1", "module: github.com/vektah/gqlparser/v2@v2.5.64", "module: go.yaml.in/yaml/v3@v3.0.6"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("missing %q in:\n%s", want, r.stdout)
 		}
 	}
-	if strings.Contains(r.stdout, "yaml") {
-		t.Error("the binary does not compile in the YAML library")
+	if strings.Count(r.stdout, "module: go.yaml.in/yaml/v3@") != 1 {
+		t.Error("the only YAML library in the binary is go.yaml.in/yaml/v3")
 	}
 }
 
@@ -575,7 +575,7 @@ func TestBinaryIsStaticTrimpathedAndHasOnlyTheDocumentedDependencies(t *testing.
 	for _, d := range bi.Deps {
 		deps = append(deps, d.Path+"@"+d.Version)
 	}
-	if len(deps) != 1 || deps[0] != "github.com/vektah/gqlparser/v2@v2.5.64" {
+	if len(deps) != 2 || deps[0] != "github.com/vektah/gqlparser/v2@v2.5.64" || deps[1] != "go.yaml.in/yaml/v3@v3.0.6" {
 		t.Fatalf("deps in the binary: %v", deps)
 	}
 	if dg, ok := settings["DefaultGODEBUG"]; ok {

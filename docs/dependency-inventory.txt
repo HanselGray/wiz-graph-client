@@ -1,21 +1,23 @@
-# Dependency inventory, generated 2026-12-10 with go1.27.5
+# Dependency inventory, updated 2026-12-11 with go1.27.5
 # go list -m all (module graph; only the packages named below are compiled into the binary)
 github.com/HanselGray/wiz-graph-client
 github.com/agnivade/levenshtein v1.2.2
 github.com/stretchr/testify v1.12.1
 github.com/vektah/gqlparser/v2 v2.5.64
-go.yaml.in/yaml/v3 v3.0.5
+go.yaml.in/yaml/v3 v3.0.6
 
 # go list -deps ./cmd/wiz-graph-client, packages outside the standard library and outside this module (the compiled set)
 github.com/vektah/gqlparser/v2/ast
 github.com/vektah/gqlparser/v2/gqlerror
 github.com/vektah/gqlparser/v2/lexer
 github.com/vektah/gqlparser/v2/parser
+go.yaml.in/yaml/v3
 
 # Licences of the compiled set
 # github.com/vektah/gqlparser/v2    MIT
+# go.yaml.in/yaml/v3                MIT and Apache-2.0 (the LICENSE file lists both; it also carries the libyaml MIT notice and a NOTICE for the Canonical Apache-2.0 code)
 # Go standard library and the golang.org/x packages vendored into it    BSD-3-Clause
-# The other modules in the graph (levenshtein MIT, testify MIT, yaml MIT and Apache-2.0) are not compiled into the binary.
+# The other modules in the graph (levenshtein MIT, testify MIT) are not compiled into the binary.
 # None of them is copyleft, so all are compatible with this project's Apache-2.0 licence.
 
 # go mod verify
@@ -30,5 +32,10 @@ github.com/vektah/gqlparser/v2 v2.5.64 h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa8
 github.com/vektah/gqlparser/v2 v2.5.64/go.mod h1:nILRSUbsWDTuf8hSmAgFxuYh0SaMZdkvl6JSEbkJX8g=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
+go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 
-# go.yaml.in/yaml/v3 v3.0.5 is selected by the module graph and is not compiled. Its go.mod hash equals that of v3.0.6.
+# go.yaml.in/yaml/v3 v3.0.6 is a direct requirement in go.mod and is compiled into the binary, imported only by internal/yamlspec.
+# The v3.0.5 lines stay in go.sum from the earlier module graph; both versions are in the vetted table. v3.0.6 is the latest release (checked 2026-12-11).
+# The library limits nesting to 10000 levels and expansion by alias ratio; internal/yamlspec refuses every anchor and alias, caps the file
+# at 256 KiB before reading it and caps nesting at 20 levels while walking the tree.

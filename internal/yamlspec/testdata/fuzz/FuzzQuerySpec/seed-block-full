@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("query: |\n  query Issues($first: Int) { issuesV2(first: $first) { totalCount } }\nvariables:\n  first: 5\n  f: no\noperation: Issues\n")

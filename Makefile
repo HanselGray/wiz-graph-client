@@ -8,7 +8,7 @@
 #   make release-verify  rebuild the commit named in security/release-manifest.txt in a fresh container and require the identical manifest and binary
 #   make release-check   offline: the image pin and the manifest are well formed, agree, and the manifest carries this tree's critical-files hash
 #   make test       go test ./... (offline; fake servers on loopback)
-#   make fuzz       go test -fuzz on the gate, the strict JSON reader and the bridge decoder (FUZZTIME, default 100000x)
+#   make fuzz       go test -fuzz on the gate, the strict JSON reader, the query-file reader (and the YAML library under it) and the bridge decoder (FUZZTIME, default 100000x)
 #   make cover      statement coverage per package
 #   make static     go vet, staticcheck, gosec, govulncheck (source and binary) at the pinned versions below
 #   make hash       the critical-files hash (SECURITY-CRITICAL.txt)
@@ -93,6 +93,8 @@ cover: guard
 fuzz: guard
 	go test ./internal/gate -run '^$$' -fuzz '^FuzzGate$$' -fuzztime=$(GATE_FUZZTIME)
 	go test ./internal/strictjson -run '^$$' -fuzz '^FuzzStrictJSON$$' -fuzztime=$(FUZZTIME)
+	go test ./internal/yamlspec -run '^$$' -fuzz '^FuzzQuerySpec$$' -fuzztime=$(FUZZTIME)
+	go test ./internal/yamlspec -run '^$$' -fuzz '^FuzzYAMLNode$$' -fuzztime=$(FUZZTIME)
 	go test ./internal/bridge -run '^$$' -fuzz '^FuzzBridgeDecoder$$' -fuzztime=$(FUZZTIME)
 
 static: vet build

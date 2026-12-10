@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("query: x\nvariables: { a: yes, b: no, c: on, d: off, e: 2026-12-11, f: 0123 }\n")

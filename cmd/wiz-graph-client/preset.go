@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/HanselGray/wiz-graph-client/internal/auth"
 	"github.com/HanselGray/wiz-graph-client/internal/config"
 	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/gate"
 	"github.com/HanselGray/wiz-graph-client/internal/preset"
 	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 	"github.com/HanselGray/wiz-graph-client/internal/transport"
@@ -110,6 +112,36 @@ func printCheck(p *preset.Plan, o preset.Options, count bool, stdout io.Writer) 
 		Query     string          `json:"query"`
 		Variables json.RawMessage `json:"variables"`
 	}{doc, vars})
+	if err != nil {
+		return wizerr.New(wizerr.Internal, "internal error")
+	}
+	_, _ = stdout.Write(append(b, '\n'))
+	return nil
+}
+
+// printQueryCheck is `query --check`: it gates the document the way a send would, and prints one line that names what it validated,
+// the input form found (graphql, yaml or json), the operation and the variable names, followed by the gated document and the
+// variables.  Nothing is sent and no login is read.
+func printQueryCheck(doc string, vars json.RawMessage, op *string, form string, stdout io.Writer) error {
+	_, res, err := gate.BuildRequestBody(doc, vars, op)
+	if err != nil {
+		return err
+	}
+	names := []string{}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(vars, &m) == nil {
+		for k := range m {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+	}
+	b, err := sanitize.Marshal(struct {
+		Input         string          `json:"input"`
+		Operation     string          `json:"operation,omitempty"`
+		VariableNames []string        `json:"variable_names"`
+		Query         string          `json:"query"`
+		Variables     json.RawMessage `json:"variables"`
+	}{form, res.OperationName, names, doc, vars})
 	if err != nil {
 		return wizerr.New(wizerr.Internal, "internal error")
 	}

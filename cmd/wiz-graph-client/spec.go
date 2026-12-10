@@ -65,10 +65,11 @@ var baseCommands = []cmdSpec{
 	{Name: "query", Summary: "send one read-only GraphQL query and print the result",
 		Groups: []string{"net"},
 		Flags: []flagSpec{
-			{Name: "f", Type: "string", Meta: "file|-", Required: true, Desc: "query file under <workspace>/reports/, or - for stdin"},
+			{Name: "f", Type: "string", Meta: "file|-", Required: true, Desc: "query file under <workspace>/reports/, or - for stdin: GraphQL, or a YAML or JSON spec with query, variables, operation"},
 			{Name: "vars", Type: "string", Meta: "file|-", Desc: "variables file, a JSON object"},
 			{Name: "op", Type: "string", Meta: "name", Desc: "operation name; must match the document"},
 			{Name: "compact", Type: "bool", Desc: "print one-line JSON instead of indented JSON"},
+			{Name: "check", Type: "bool", Desc: "validate the file and gate the query, print one line saying what was checked, send nothing; needs no login"},
 		}},
 	{Name: "bridge", Summary: "JSON on stdin and stdout for wrapper programs", Args: "<gql|api-url|ensure-login|version>"},
 	{Name: "version", Summary: "print the build identity"},

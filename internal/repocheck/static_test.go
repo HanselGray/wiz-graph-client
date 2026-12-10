@@ -90,12 +90,13 @@ func TestR5PerPackageImportAllowlist(t *testing.T) {
 				t.Errorf("%s imports test or repository tooling %s", p.ImportPath, imp)
 			case strings.HasPrefix(imp, modPath+"/internal/") || imp == modPath+"/security":
 			case p.ImportPath == modPath+"/internal/gate" && gateExtra[imp]:
+			case p.ImportPath == modPath+"/internal/yamlspec" && imp == "go.yaml.in/yaml/v3":
 			default:
 				t.Errorf("%s imports %s, which is outside the allowlist", p.ImportPath, imp)
 			}
 		}
-		if strings.Contains(strings.Join(p.Imports, " "), "go.yaml.in") {
-			t.Errorf("%s imports yaml: only internal/tpl may", p.ImportPath)
+		if strings.Contains(strings.Join(p.Imports, " "), "go.yaml.in") && p.ImportPath != modPath+"/internal/yamlspec" {
+			t.Errorf("%s imports yaml: only internal/yamlspec may", p.ImportPath)
 		}
 	}
 	// the gate must not import validator, formatter or the root gqlparser package (ADV C2)
@@ -135,7 +136,7 @@ func TestR5CompiledDependencySetOfTheBinary(t *testing.T) {
 		}
 	}
 	sort.Strings(external)
-	want := []string{"github.com/vektah/gqlparser/v2/ast", "github.com/vektah/gqlparser/v2/gqlerror", "github.com/vektah/gqlparser/v2/lexer", "github.com/vektah/gqlparser/v2/parser"}
+	want := []string{"github.com/vektah/gqlparser/v2/ast", "github.com/vektah/gqlparser/v2/gqlerror", "github.com/vektah/gqlparser/v2/lexer", "github.com/vektah/gqlparser/v2/parser", "go.yaml.in/yaml/v3"}
 	if strings.Join(external, " ") != strings.Join(want, " ") {
 		t.Fatalf("non-stdlib packages in the binary: %v", external)
 	}

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("query: x\nvariables:\n  a: &a [x, x, x]\n  b: &b [*a, *a, *a]\n  c: &c [*b, *b, *b]\n")

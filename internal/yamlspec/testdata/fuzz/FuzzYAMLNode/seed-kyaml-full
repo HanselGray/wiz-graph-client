@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("---\n# KYAML\n{\n  query: [\n    \"query Issues($first: Int) {\",\n    \"  issuesV2(first: $first) { nodes { id } }\",\n    \"}\",\n  ],\n  variables: { first: 5, f: { severity: [\"CRITICAL\"], hasFix: true, none: null }, },\n  operation: \"Issues\",\n}\n")

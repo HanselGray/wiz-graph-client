@@ -40,6 +40,7 @@ cmd/wiz-graph-client/terminal_other.go
 internal/errors/errors.go
 internal/sanitize/sanitize.go
 internal/strictjson/strictjson.go
+internal/yamlspec/yamlspec.go
 internal/securefs/input.go
 internal/securefs/securefs.go
 internal/config/config.go
@@ -76,6 +77,7 @@ internal/transport/fault_test.go
 cmd/wiz-graph-client/main_test.go
 cmd/wiz-graph-client/help_test.go
 cmd/wiz-graph-client/preset_test.go
+cmd/wiz-graph-client/queryspec_test.go
 cmd/wiz-graph-client/terminal_test.go
 cmd/wiz-graph-client/inproc_test.go
 internal/netio/netio_test.go
@@ -98,6 +100,7 @@ internal/config/config_test.go
 internal/errors/errors_test.go
 internal/sanitize/sanitize_test.go
 internal/strictjson/strictjson_test.go
+internal/yamlspec/yamlspec_test.go
 internal/version/buildinfo_test.go
 internal/version/version_test.go
 internal/testutil/
@@ -113,6 +116,7 @@ testdata/transport/
 testdata/error-messages.json
 internal/gate/testdata/fuzz/
 internal/strictjson/testdata/fuzz/
+internal/yamlspec/testdata/fuzz/
 internal/bridge/testdata/fuzz/
 
 # Semgrep rules and their bad-code fixtures, the oracle pin and the scripts that run them

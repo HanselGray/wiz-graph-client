@@ -235,7 +235,7 @@ func helpJSON(name string) ([]byte, error) {
 }
 
 var inputFormats = []string{
-	"query -f: GraphQL text, a single query operation; a file must sit under <workspace>/reports/; - reads stdin",
+	"query -f: GraphQL text, a single query operation; or a spec in KYAML, YAML or JSON: query (a string or a list of lines), variables, operation; a file must sit under <workspace>/reports/; - reads stdin",
 	"query --vars: a strict JSON object (no duplicate keys)",
 }
 
