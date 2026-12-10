@@ -205,7 +205,7 @@ func helpJSON(name string) ([]byte, error) {
 		Groups:     map[string][]helpFlagJSON{},
 		Input:      inputFormats,
 		Output:     outputFormats,
-		Errors:     "stderr, one line: wiz-graph-client: CODE: message. The exit status is the status of CODE in exit_codes.",
+		Errors:     "stderr, one line: wiz-graph-client: CODE: message. The exit status is the status of CODE in exit_codes. A line with CODE NOTE is not an error: the exit status stays 0 and it says why a list is short.",
 		Env:        map[string]string{},
 	}
 	for _, c := range commands {

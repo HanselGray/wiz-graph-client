@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/preset"
 	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 )
 
@@ -48,9 +49,12 @@ var netFlags = []flagSpec{
 	{Name: "api-url", Type: "string", Meta: "url", Desc: "GraphQL endpoint, https://<host>.app.wiz.io/graphql; default is the stored one"},
 }
 
-var flagGroups = map[string][]flagSpec{"net": netFlags}
+var flagGroups = map[string][]flagSpec{"net": netFlags, "preset": presetFlagSpecs(preset.CommonFlags)}
 
-var commands = []cmdSpec{
+// commands is the base table with the preset commands inserted after query.
+var commands = withPresets(baseCommands)
+
+var baseCommands = []cmdSpec{
 	{Name: "login", Summary: "sign in with the device-code flow in a browser",
 		Flags: []flagSpec{
 			{Name: "profile", Type: "string", Meta: "name", Desc: "token profile to create"},
@@ -70,6 +74,35 @@ var commands = []cmdSpec{
 	{Name: "version", Summary: "print the build identity"},
 	{Name: "help", Summary: "print help; 'help <command>' lists flags, --json prints the machine-readable form",
 		Args: "[command]", Flags: []flagSpec{{Name: "json", Type: "bool", Desc: "print the JSON help document"}}},
+}
+
+// presetFlagSpecs turns the flags a preset declares into command-table flags.
+func presetFlagSpecs(fs []preset.Flag) []flagSpec {
+	out := make([]flagSpec, len(fs))
+	for i, f := range fs {
+		out[i] = flagSpec{Name: f.Name, Type: f.Type, Meta: f.Meta, Default: f.Default, Enum: f.Enum, Required: f.Required, Desc: f.Desc}
+	}
+	return out
+}
+
+// withPresets inserts one command per preset after query.  The presets own their flags and field catalogs, so help, JSON help and
+// the parser see exactly what the query builder validates.
+func withPresets(base []cmdSpec) []cmdSpec {
+	var out []cmdSpec
+	for _, c := range base {
+		out = append(out, c)
+		if c.Name != "query" {
+			continue
+		}
+		for _, d := range preset.All() {
+			pc := cmdSpec{Name: d.Name, Summary: d.Summary, Groups: []string{"net", "preset"}, Flags: presetFlagSpecs(d.Flags)}
+			for _, f := range d.Fields {
+				pc.Fields = append(pc.Fields, fieldSpec{Name: f.Name, Default: f.Default, Desc: f.Desc})
+			}
+			out = append(out, pc)
+		}
+	}
+	return out
 }
 
 func findCmd(name string) (cmdSpec, bool) {

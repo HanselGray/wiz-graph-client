@@ -2,7 +2,7 @@
 
 // Command wiz-graph-client is a read-only Wiz GraphQL client: a single static binary.
 //
-// Commands: login, query, bridge, version, init --workspace.  No flag, option or environment variable
+// Commands: login, query, the preset list commands (issues, vulns, accounts, ...), bridge, version, init --workspace.  No flag, option or environment variable
 // accepts a token.  Only this package turns an error code into an exit status.
 //
 // Start-up: the binary refuses to run when GODEBUG or GOTRACEBACK is set, turns core dumps off, and recovers
@@ -23,6 +23,7 @@ import (
 	"github.com/HanselGray/wiz-graph-client/internal/bridge"
 	"github.com/HanselGray/wiz-graph-client/internal/config"
 	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
+	"github.com/HanselGray/wiz-graph-client/internal/preset"
 	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 	"github.com/HanselGray/wiz-graph-client/internal/securefs"
 	"github.com/HanselGray/wiz-graph-client/internal/strictjson"
@@ -77,6 +78,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (status int) 
 		return finish(cmdQuery(args[1:], stdin, stdout, stderr), stderr)
 	case "init":
 		return finish(cmdInit(args[1:], stdout, stderr), stderr)
+	}
+	if preset.Find(args[0]) != nil {
+		return finish(cmdPreset(args[0], args[1:], stdout, stderr), stderr)
 	}
 	return finish(wizerr.New(wizerr.Usage, "unknown command "+sanitize.String(args[0], 40)+"; commands: "+commandNames()+". run: wiz-graph-client help"), stderr)
 }

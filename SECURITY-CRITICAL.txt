@@ -32,6 +32,7 @@ scripts/release-selftest.sh
 cmd/wiz-graph-client/main.go
 cmd/wiz-graph-client/spec.go
 cmd/wiz-graph-client/help.go
+cmd/wiz-graph-client/preset.go
 cmd/wiz-graph-client/terminal.go
 cmd/wiz-graph-client/terminal_linux.go
 cmd/wiz-graph-client/terminal_bsd.go
@@ -74,6 +75,7 @@ internal/transport/fault_test.go
 # sink and transport tests, the escaped-envelope cap test, the input-file tests, and the fake endpoint they all run against
 cmd/wiz-graph-client/main_test.go
 cmd/wiz-graph-client/help_test.go
+cmd/wiz-graph-client/preset_test.go
 cmd/wiz-graph-client/terminal_test.go
 cmd/wiz-graph-client/inproc_test.go
 internal/netio/netio_test.go
