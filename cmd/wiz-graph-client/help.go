@@ -214,7 +214,7 @@ func helpJSON(name string) ([]byte, error) {
 		}
 		hc := helpCmdJSON{Name: c.Name, Summary: c.Summary, Args: c.Args, Groups: c.Groups, Flags: flagJSON(c.Flags)}
 		for _, f := range c.Fields {
-			hc.Fields = append(hc.Fields, helpFieldJSON{Name: f.Name, Default: f.Default, Desc: f.Desc})
+			hc.Fields = append(hc.Fields, helpFieldJSON(f))
 		}
 		doc.Commands = append(doc.Commands, hc)
 	}
