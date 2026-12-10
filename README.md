@@ -20,10 +20,11 @@ make test         # offline, uses fake servers on loopback
 | Command | What it does |
 |---|---|
 | `wiz-graph-client login [--profile p] [--api-url url]` | Starts the device-code login in your browser. It is the only command that stores an API endpoint. |
-| `wiz-graph-client query -f <file\|-> [--vars file] [--op name] [--profile p] [--api-url url]` | Sends one read-only query and prints the JSON result. |
+| `wiz-graph-client query -f <file\|-> [--vars file] [--op name] [--compact] [--profile p] [--api-url url]` | Sends one read-only query and prints the JSON result. `--compact` prints one line. |
 | `wiz-graph-client init --workspace <absolute path>` | Sets the workspace root once. Query and variable files must sit under `<workspace>/reports/`. |
 | `wiz-graph-client bridge <gql\|api-url\|ensure-login\|version>` | Machine interface for wrapper programs. It reads one JSON request on stdin and writes one JSON envelope on stdout. |
 | `wiz-graph-client version` | Prints the version, the VCS revision, the Go version and the module list. |
+| `wiz-graph-client help [command] [--json]` | Prints help. `-h` and `--help` work after any command. |
 
 A first session looks like this.
 
@@ -45,7 +46,19 @@ The client reads these environment variables, and none of them holds a credentia
 
 Go also reads `HOME`, `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`.
 
-Failures print one line on stderr and set an exit status from a fixed table. Examples are 3 for a refused document, 4 for missing authentication, 10 for invalid configuration and 70 for an internal error. The full table is in `internal/errors/errors.go`.
+### Help for agents
+
+`wiz-graph-client help` prints the overview, about 0.7 KB, one line per command. `help <command>` prints one line per flag of that command. `help --json` (or `<command> --help --json`) prints one JSON line with every command, flag, type, default, input format, exit code and environment variable, so a program can load it once. The text help, the JSON help and the flag parser are built from the same table in `cmd/wiz-graph-client/spec.go`, so they cannot disagree.
+
+### Errors
+
+A failure prints one line on stderr and sets an exit status from a fixed table:
+
+```text
+wiz-graph-client: <CODE>: <message> [<Wiz response body on the same line>] [Fix: <what to change>]
+```
+
+The message of a usage error names the flag at fault and the correct usage, so the caller does not need to read the help again. Examples of the status are 2 for a usage error, 3 for a refused document, 4 for missing authentication, 10 for invalid configuration and 70 for an internal error. `help --json` lists every status with its fix. The table is in `internal/errors/errors.go`.
 
 ## Security properties
 

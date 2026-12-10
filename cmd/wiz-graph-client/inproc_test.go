@@ -179,7 +179,7 @@ func TestAWiz400BodyWithTrailingCRAndTabNeverReachesStderrRaw(t *testing.T) {
 		_, _ = w.Write([]byte("{\"a\":1}\r\r\t\t "))
 	})
 	st, out, errs := do(t, "{ a }", "query", "-f", "-")
-	if st != 6 || out != "" || !strings.Contains(errs, "HTTP_ERROR") || !strings.Contains(errs, `"a": 1`) {
+	if st != 6 || out != "" || !strings.Contains(errs, "HTTP_ERROR") || !strings.Contains(errs, `{"a":1}`) {
 		t.Fatalf("%d %q %q", st, out, errs)
 	}
 	if strings.ContainsAny(errs, "\r\t") {
@@ -190,7 +190,7 @@ func TestAWiz400BodyWithTrailingCRAndTabNeverReachesStderrRaw(t *testing.T) {
 func TestFinishPrintsBodyAndMapsNonWizErrors(t *testing.T) {
 	var b bytes.Buffer
 	st := finish(wizerr.New(wizerr.HTTPError, "HTTP 400 from Wiz GraphQL.").WithDetail("body", "{\n  \"a\": 1\n}"), &b)
-	if st != 6 || !strings.Contains(b.String(), "wiz-graph-client: HTTP_ERROR: HTTP 400") || !strings.Contains(b.String(), "\"a\": 1") {
+	if st != 6 || !strings.Contains(b.String(), "wiz-graph-client: HTTP_ERROR: HTTP 400") || !strings.Contains(b.String(), "{\"a\":1}") {
 		t.Fatalf("%d %q", st, b.String())
 	}
 	b.Reset()

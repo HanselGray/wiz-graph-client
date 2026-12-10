@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"flag"
 	"io"
 	"os"
 	"runtime/debug"
@@ -30,18 +29,6 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/transport"
 	"github.com/HanselGray/wiz-graph-ql-client/internal/version"
 )
-
-const usageText = `usage: wiz-graph-client <command> [options]
-
-commands:
-  login  [--profile p] [--api-url url]       device-code login (browser SSO)
-  query  [-f file|-] [--vars file] [--op name] [--profile p] [--api-url url]
-                                              one read-only GraphQL query; JSON on stdout
-  init   --workspace <absolute path>          set the workspace root once
-  bridge <gql|api-url|ensure-login|version>
-                                              JSON on stdin and stdout, for wrapper programs
-  version                                     build identity
-`
 
 // hardening is the start-up check (GODEBUG, GOTRACEBACK, core dumps).  It is a variable only so that this package's own tests can inject a panic and
 // prove that no stack trace or panic value is printed; nothing outside the package can set it.
@@ -71,8 +58,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (status int) 
 		return reportError(isBridge, h, stderr, err)
 	}
 	if len(args) == 0 {
-		_, _ = io.WriteString(stderr, usageText)
-		return wizerr.ExitStatus(wizerr.Usage)
+		return finish(wizerr.New(wizerr.Usage, "no command given; commands: "+commandNames()+". run: wiz-graph-client help"), stderr)
+	}
+	if args[0] == "help" || isHelpFlag(args[0]) {
+		return cmdHelp(args[1:], "", args[0] != "help", stdout, stderr)
+	}
+	if _, known := findCmd(args[0]); known && hasHelpFlag(args[1:]) {
+		return cmdHelp(args[1:], args[0], true, stdout, stderr)
 	}
 	switch args[0] {
 	case "version":
@@ -85,12 +77,40 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (status int) 
 		return finish(cmdQuery(args[1:], stdin, stdout, stderr), stderr)
 	case "init":
 		return finish(cmdInit(args[1:], stdout, stderr), stderr)
-	case "-h", "--help", "help":
-		_, _ = io.WriteString(stdout, usageText)
+	}
+	return finish(wizerr.New(wizerr.Usage, "unknown command "+sanitize.String(args[0], 40)+"; commands: "+commandNames()+". run: wiz-graph-client help"), stderr)
+}
+
+func isHelpFlag(a string) bool { return a == "-h" || a == "--help" || a == "-help" }
+
+func hasHelpFlag(args []string) bool {
+	for _, a := range args {
+		if isHelpFlag(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// cmdHelp prints the help of name ("" means the overview, or the command named in args).  --json selects the JSON document.
+func cmdHelp(args []string, name string, flagged bool, stdout, stderr io.Writer) int {
+	got, asJSON, err := helpArgs(args)
+	if err != nil {
+		return finish(err, stderr)
+	}
+	if name == "" {
+		name = got
+	}
+	if asJSON {
+		doc, jerr := helpJSON(name)
+		if jerr != nil {
+			return finish(jerr, stderr)
+		}
+		_, _ = stdout.Write(doc)
 		return 0
 	}
-	_, _ = io.WriteString(stderr, "wiz-graph-client: USAGE: unknown command "+sanitize.String(args[0], 40)+"\n"+usageText)
-	return wizerr.ExitStatus(wizerr.Usage)
+	_, _ = io.WriteString(stdout, helpText(name))
+	return 0
 }
 
 func reportError(isBridge bool, h *bridge.Handler, stderr io.Writer, err error) int {
@@ -100,7 +120,8 @@ func reportError(isBridge bool, h *bridge.Handler, stderr io.Writer, err error) 
 	return finish(err, stderr)
 }
 
-// finish prints the one human line and returns the exit status (0 for nil).
+// finish prints the one human line and returns the exit status (0 for nil).  The line holds the code, the message, the
+// surfaced Wiz body flattened to one line (already sanitized and capped) and, for some codes, what to change.
 func finish(err error, stderr io.Writer) int {
 	if err == nil {
 		return 0
@@ -109,29 +130,16 @@ func finish(err error, stderr io.Writer) int {
 	if e == nil {
 		e = wizerr.New(wizerr.Internal, "internal error")
 	}
-	_, _ = io.WriteString(stderr, "wiz-graph-client: "+string(e.Code)+": "+sanitize.String(e.Message, sanitize.DefaultLimit)+"\n")
+	line := "wiz-graph-client: " + string(e.Code) + ": " + sanitize.String(e.Message, messageLimit)
 	if body, ok := e.Detail["body"].(string); ok && body != "" {
-		_, _ = io.WriteString(stderr, body+"\n") // already sanitized and capped
+		line += " " + oneLine(body)
 	}
+	_, _ = io.WriteString(stderr, line+fixFor(e)+"\n")
 	return wizerr.ExitStatus(e.Code)
 }
 
-func newFlags(name string, stderr io.Writer) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	_ = stderr
-	return fs
-}
-
-func parse(fs *flag.FlagSet, args []string) error {
-	if err := fs.Parse(args); err != nil {
-		return wizerr.New(wizerr.Usage, "bad arguments: "+sanitize.String(err.Error(), 120))
-	}
-	if fs.NArg() > 0 {
-		return wizerr.New(wizerr.Usage, "unexpected argument: "+sanitize.String(fs.Arg(0), 60))
-	}
-	return nil
-}
+// messageLimit caps a message; usage messages carry the correct synopsis and run longer than the default.
+const messageLimit = 600
 
 func cmdVersion(stdout io.Writer) int {
 	in := version.Read()
@@ -160,19 +168,32 @@ func cmdBridge(args []string, h *bridge.Handler, stdin io.Reader) int {
 }
 
 func cmdLogin(args []string, stdout, stderr io.Writer) error {
-	fs := newFlags("login", stderr)
-	profile := fs.String("profile", "", "profile name")
-	apiURL := fs.String("api-url", "", "GraphQL endpoint to remember")
-	if err := parse(fs, args); err != nil {
+	v, err := parseCmd("login", args)
+	if err != nil {
 		return err
 	}
-	a, err := auth.New(*profile)
+	a, err := auth.New(v.s("profile"))
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), config.CallDeadline)
 	defer cancel()
-	return a.Login(ctx, auth.LoginOptions{Out: stdout, PersistAPIURL: *apiURL})
+	return a.Login(ctx, auth.LoginOptions{Out: stdout, PersistAPIURL: v.s("api-url")})
+}
+
+// parseCmd parses the flags of a command from the table and checks the required ones.
+func parseCmd(name string, args []string) (*flagVals, error) {
+	c, _ := findCmd(name)
+	v, err := parseFlags(c, args)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range c.allFlags() {
+		if f.Required && v.str[f.Name] != nil && *v.str[f.Name] == "" {
+			return nil, usageErr(c, dash(f.Name)+" is required")
+		}
+	}
+	return v, nil
 }
 
 // readInput reads a -f or --vars file or stdin for "-".
@@ -196,40 +217,34 @@ func readInput(path string, stdin io.Reader, max int64) ([]byte, error) {
 }
 
 func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	fs := newFlags("query", stderr)
-	file := fs.String("f", "", "query file under <workspace>/reports/, or - for stdin")
-	vars := fs.String("vars", "", "variables JSON file under <workspace>/reports/")
-	op := fs.String("op", "", "operation name")
-	profile := fs.String("profile", "", "profile name")
-	apiURL := fs.String("api-url", "", "GraphQL endpoint")
-	if err := parse(fs, args); err != nil {
+	v, err := parseCmd("query", args)
+	if err != nil {
 		return err
 	}
-	if *file == "" {
-		return wizerr.New(wizerr.Usage, "usage: wiz-graph-client query -f <file|-> [--vars file]")
+	file, vars := v.s("f"), v.s("vars")
+	if file == "-" && vars == "-" {
+		c, _ := findCmd("query")
+		return usageErr(c, "stdin can be used for only one of -f and --vars; put the variables in a file")
 	}
-	if *file == "-" && *vars == "-" {
-		return wizerr.New(wizerr.Usage, "stdin can be used for only one of -f and --vars")
-	}
-	doc, err := readInput(*file, stdin, config.MaxDocBytes)
+	doc, err := readInput(file, stdin, config.MaxDocBytes)
 	if err != nil {
 		return err
 	}
 	var variables json.RawMessage
-	if *vars != "" {
-		raw, verr := readInput(*vars, stdin, config.MaxVariablesBytes)
+	if vars != "" {
+		raw, verr := readInput(vars, stdin, config.MaxVariablesBytes)
 		if verr != nil {
 			return verr
 		}
 		if variables, verr = strictjson.Compact(raw, config.MaxVariablesDepth); verr != nil {
-			return wizerr.New(wizerr.Usage, "variables file is not strict JSON: "+sanitize.String(verr.Error(), 80))
+			return wizerr.New(wizerr.Usage, "variables file is not strict JSON: "+sanitize.String(verr.Error(), 80)+". Fix the file; it must be one JSON object with no duplicate keys")
 		}
 	}
 	var opName *string
-	if *op != "" {
-		opName = op
+	if op := v.s("op"); op != "" {
+		opName = &op
 	}
-	a, err := auth.New(*profile)
+	a, err := auth.New(v.s("profile"))
 	if err != nil {
 		return err
 	}
@@ -239,10 +254,19 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), config.CallDeadline)
 	defer cancel()
-	apiFn := func() (string, error) { return a.ResolveAPIURL(*apiURL) }
+	apiURL := v.s("api-url")
+	apiFn := func() (string, error) { return a.ResolveAPIURL(apiURL) }
 	data, err := transport.New(a, apiFn, limiter).Gql(ctx, string(doc), variables, opName)
 	if err != nil {
 		return err
+	}
+	if v.b("compact") {
+		var cbuf bytes.Buffer
+		if cerr := json.Compact(&cbuf, data); cerr != nil {
+			return wizerr.New(wizerr.HTTPError, "response data is not valid JSON").WithDetail("kind", "response")
+		}
+		_, _ = stdout.Write(append(sanitize.ASCIIJSON(cbuf.Bytes()), '\n'))
+		return nil
 	}
 	var buf bytes.Buffer
 	if ierr := json.Indent(&buf, data, "", "  "); ierr != nil {
@@ -254,15 +278,11 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 }
 
 func cmdInit(args []string, stdout, stderr io.Writer) error {
-	fs := newFlags("init", stderr)
-	ws := fs.String("workspace", "", "absolute path of the workspace root")
-	if err := parse(fs, args); err != nil {
+	v, err := parseCmd("init", args)
+	if err != nil {
 		return err
 	}
-	if *ws == "" {
-		return wizerr.New(wizerr.Usage, "usage: wiz-graph-client init --workspace <absolute path>")
-	}
-	resolved, err := config.SaveWorkspace(*ws)
+	resolved, err := config.SaveWorkspace(v.s("workspace"))
 	if err != nil {
 		return err
 	}
