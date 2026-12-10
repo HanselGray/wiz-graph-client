@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package securefs
 
 import (
@@ -10,7 +12,7 @@ import (
 	"time"
 )
 
-// the fix (the review re-review part 4): the workspace directory is an ANCESTOR of the input root.  Replacing it with a symlink to another
+// The workspace directory is an ANCESTOR of the input root.  Replacing it with a symlink to another
 // workspace used to move the root, because the root's ancestors were resolved on every run.  ReadInputFileExactRoot takes the
 // stored, already symlink-free path and refuses any symlink in it.
 
@@ -31,7 +33,7 @@ func wsFixture(t *testing.T) (base, ws, other string) {
 	return base, ws, other
 }
 
-// Without a race: the workspace has been replaced by a symlink (the reader's perm_ws_swap.sh).
+// Without a race: the workspace has been replaced by a symlink .
 func TestExactRootRefusesAWorkspaceThatIsNowASymlink(t *testing.T) {
 	base, ws, other := wsFixture(t)
 	file := filepath.Join(ws, "reports/eng/data/q.graphql")
@@ -54,7 +56,7 @@ func TestExactRootRefusesAWorkspaceThatIsNowASymlink(t *testing.T) {
 	}
 }
 
-// With a race: the reader's race_root2.py ancestor mode.  The workspace directory is swapped for a symlink to a second
+// With a race: an ancestor-swap loop.  The workspace directory is swapped for a symlink to a second
 // workspace while the reader runs.  No read may return the second workspace's content.
 func TestSwappingTheWorkspaceMidReadNeverReadsOutsideIt(t *testing.T) {
 	base, ws, other := wsFixture(t)

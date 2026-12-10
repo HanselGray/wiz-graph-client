@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package netio is the only package that touches the network.  Every request in the program,
 // including the device-code and refresh calls, goes through PostJSON or PostForm:
 //
@@ -8,8 +10,8 @@
 //   - the http.Client is this package's own, never http.DefaultClient or DefaultTransport; its CheckRedirect returns
 //     http.ErrUseLastResponse, so a 3xx is a typed error and no follow-up request exists;
 //   - net/http never reads ~/.netrc; TLS verification is on, minimum TLS 1.2, system trust store;
-//   - the proxy is http.ProxyFromEnvironment, which keeps the corporate-gateway posture of the Python client (the review F11,
-//     accepted): HTTPS_PROXY / NO_PROXY are honoured, and SSL_CERT_FILE / SSL_CERT_DIR replace the trust store;
+//   - the proxy is http.ProxyFromEnvironment, which supports corporate proxies:
+//     HTTPS_PROXY / NO_PROXY are honoured, and SSL_CERT_FILE / SSL_CERT_DIR replace the trust store;
 //   - the response body is read with a hard size cap before it is held in memory;
 //   - the Authorization header is set on each request's own header map and is not stored anywhere.
 package netio
@@ -203,11 +205,11 @@ func classify(ctx context.Context, err error) error {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Gateway-block detection: carried over from wrapper._is_gateway_block / _gateway_msg unchanged.
+// Gateway-block detection.
 // ---------------------------------------------------------------------------------------------------------------
 
-// IsGatewayBlock is true when a 401, 403 or 407 comes from the corporate web proxy, not from Wiz.  Wiz answers auth
-// errors with JSON; the gateways seen here (proxy 2026-09-28 NTLM 401, proxy v7.6 403) answer with an HTML page
+// IsGatewayBlock is true when a 401, 403 or 407 comes from a web proxy, not from Wiz.  Wiz answers auth
+// errors with JSON; the gateways seen here (an NTLM 401, a 403 block page) answer with an HTML page
 // and/or an NTLM or Basic challenge.  Retrying or refreshing the Wiz token cannot fix these, so callers fail fast.
 func IsGatewayBlock(r *Result) bool {
 	if r.Status != 401 && r.Status != 403 && r.Status != 407 {
@@ -223,7 +225,7 @@ func IsGatewayBlock(r *Result) bool {
 	return !strings.Contains(ct, "json") || strings.Contains(wa, "NTLM") || strings.Contains(wa, "Web Gateway")
 }
 
-// GatewayMessage is the old one-line message, with the host and the Via header sanitized.
+// GatewayMessage is the one-line message, with the host and the Via header sanitized.
 func GatewayMessage(r *Result, rawURL string) string {
 	host := "?"
 	if rawURL != "" {

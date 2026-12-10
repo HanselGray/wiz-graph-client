@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package gate
 
 import (
@@ -37,7 +39,7 @@ func checkInvariants(t testing.TB, doc string) (accepted bool) {
 			t.Fatalf("accepted a control character U+%04X", r)
 		}
 	}
-	// the oracle (the ported Python hand tokenizer) must not say "a non-query definition" or "not one operation"
+	// the oracle (the hand-written tokenizer) must not say "a non-query definition" or "not one operation"
 	if v := pyCheckDoc(doc, nil); !v.ok && v.unsafe {
 		t.Fatalf("UNSAFE: Go accepted %q but the oracle sees a non-query top-level definition (%s)", doc, v.why)
 	}
@@ -57,7 +59,7 @@ func checkInvariants(t testing.TB, doc string) (accepted bool) {
 	return true
 }
 
-// FuzzGate is the control fuzz target for the read-only gate.  Seeds: the ported table.
+// FuzzGate is the fuzz target for the read-only gate.  Seeds: the adversarial table.
 func FuzzGate(f *testing.F) {
 	for _, c := range testutil.GateCases(f) {
 		if len(c.Doc) < 4096 {

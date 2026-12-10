@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package bridge
 
 import (
@@ -10,8 +12,8 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
 )
 
-// the review the fix / the control: a page whose raw size is under the 64 MiB cap but whose escaped form is over it (a page of 2-byte
-// characters escapes to three times the size) is refused by the binary with LIMIT_EXCEEDED, so the Python bridge's own
+// a page whose raw size is under the 64 MiB cap but whose escaped form is over it (a page of 2-byte
+// characters escapes to three times the size) is refused by the binary with LIMIT_EXCEEDED, so the caller's own
 // stdout cap (64 MiB + 1 MiB) is never the one that trips.
 func TestAnEscapedPageOverTheCapIsRefusedByTheBinary(t *testing.T) {
 	r := newRig(t)

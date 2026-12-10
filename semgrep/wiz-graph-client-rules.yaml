@@ -1,24 +1,24 @@
-# Repo rules for the wiz-graph-client gate: the requirements that no registry pack knows about (RT5, the control, the control,
-#).  Run together with p/golang, p/security-audit (Go) and p/python (the bridge):
+# Repo rules for the wiz-graph-client binary: properties that no registry pack knows about (no TLS bypass, no stray HTTP clients,
+# no process spawning, no dynamic dispatch, no output of requests or tokens, files created with their final mode).  Run together
+# with p/golang and p/security-audit:
 #
 #   semgrep scan --metrics=off --config semgrep/wiz-graph-client-rules.yaml --config p/golang --config p/security-audit cmd internal tools
-#   make -C ../wrapper semgrep                     # the bridge files (bridge.py, wrapper.py, bridgepath.py) live in the wrapper directory
-#   semgrep --metrics=off --test semgrep/            # the rule fixtures in semgrep/tests/
+#   scripts/semgrep-selftest.sh                      # every rule must fire on the bad-code fixtures in semgrep/testdata/
 #
 # Test files (_test.go) and internal/testutil are not scanned for these rules: they are not part of the binary.
 rules:
-  - id: wizclient-r33-no-insecure-skip-verify
+  - id: wizclient-no-insecure-skip-verify
     languages: [go]
     severity: ERROR
-    message: the control, TLS verification must never be disabled (InsecureSkipVerify).
+    message: TLS verification must never be disabled (InsecureSkipVerify).
     pattern: "InsecureSkipVerify: ..."
     paths:
       exclude: ["*_test.go", "**/internal/testutil/*"]
 
-  - id: wizclient-r33-no-default-client-or-package-http-helpers
+  - id: wizclient-no-default-client-or-package-http-helpers
     languages: [go]
     severity: ERROR
-    message: the control, use the module's own http.Client in internal/netio; never http.DefaultClient, DefaultTransport or http.Get/Post/Head/PostForm.
+    message: use the module's own http.Client in internal/netio; never http.DefaultClient, DefaultTransport or http.Get/Post/Head/PostForm.
     pattern-either:
       - pattern: http.DefaultClient
       - pattern: http.DefaultTransport
@@ -29,20 +29,20 @@ rules:
     paths:
       exclude: ["*_test.go", "**/internal/testutil/*"]
 
-  - id: wizclient-r33-redirects-must-not-be-followed
+  - id: wizclient-redirects-must-not-be-followed
     languages: [go]
     severity: ERROR
-    message: the control, an http.Client literal must set CheckRedirect (the redirect policy is part of the credential boundary).
+    message: an http.Client literal must set CheckRedirect (the redirect policy is part of the credential boundary).
     patterns:
       - pattern: "&http.Client{...}"
       - pattern-not: "&http.Client{..., CheckRedirect: ..., ...}"
     paths:
       exclude: ["*_test.go", "**/internal/testutil/*"]
 
-  - id: wizclient-r14-no-process-spawn-or-templates-or-plugins
+  - id: wizclient-no-process-spawn-or-templates-or-plugins
     languages: [go]
     severity: ERROR
-    message: the control, the binary never spawns a process, loads a plugin, or uses a template engine.
+    message: the binary never spawns a process, loads a plugin, or uses a template engine.
     pattern-either:
       - pattern: exec.Command(...)
       - pattern: exec.CommandContext(...)
@@ -54,20 +54,20 @@ rules:
     paths:
       exclude: ["*_test.go", "**/internal/testutil/*", "**/internal/repocheck/*", "**/tools/*"]
 
-  - id: wizclient-r14-no-reflection-by-data-derived-name
+  - id: wizclient-no-reflection-by-data-derived-name
     languages: [go]
     severity: ERROR
-    message: the control, no reflect lookups by a name that may come from data.
+    message: no reflect lookups by a name that may come from data.
     pattern-either:
       - pattern: $X.MethodByName(...)
       - pattern: $X.FieldByName(...)
     paths:
       exclude: ["*_test.go"]
 
-  - id: wizclient-r13-no-formatting-or-replacement-into-a-document
+  - id: wizclient-no-formatting-or-replacement-into-a-document
     languages: [go]
     severity: ERROR
-    message: the control, nothing in the gate or the transport may format, concatenate by builder or replace text into a GraphQL document.
+    message: nothing in the gate or the transport may format, concatenate by builder or replace text into a GraphQL document.
     pattern-either:
       - pattern: fmt.Sprintf(...)
       - pattern: strings.ReplaceAll(...)
@@ -79,10 +79,10 @@ rules:
       include: ["**/internal/gate/*", "**/internal/transport/*"]
       exclude: ["*_test.go"]
 
-  - id: wizclient-r30-no-dump-of-requests-or-headers
+  - id: wizclient-no-dump-of-requests-or-headers
     languages: [go]
     severity: ERROR
-    message: the control, never dump or format a request, response or header (they hold the Authorization header).
+    message: never dump or format a request, response or header (they hold the Authorization header).
     pattern-either:
       - pattern: httputil.DumpRequest(...)
       - pattern: httputil.DumpRequestOut(...)
@@ -92,10 +92,10 @@ rules:
     paths:
       exclude: ["*_test.go"]
 
-  - id: wizclient-r30-no-logging-packages
+  - id: wizclient-no-logging-packages
     languages: [go]
     severity: ERROR
-    message: the control, the binary has no log output; errors are typed values rendered by cmd/wiz-graph-client.
+    message: the binary has no log output; errors are typed values rendered by cmd/wiz-graph-client.
     pattern-either:
       - pattern: log.Print(...)
       - pattern: log.Printf(...)
@@ -105,98 +105,12 @@ rules:
     paths:
       exclude: ["*_test.go", "**/internal/testutil/*"]
 
-  - id: wizclient-r31-no-chmod-after-creation
+  - id: wizclient-no-chmod-after-creation
     languages: [go]
     severity: ERROR
-    message: the control, files and directories are created with their mode (0600 or 0700); they are never chmod'ed afterwards.
+    message: files and directories are created with their mode (0600 or 0700); they are never chmod'ed afterwards.
     pattern-either:
       - pattern: os.Chmod(...)
       - pattern: $ROOT.Chmod(...)
     paths:
       exclude: ["*_test.go", "**/internal/testutil/*"]
-
-  - id: wizclient-r40-bridge-no-shell-no-dynamic-code
-    languages: [python]
-    severity: ERROR
-    message: the control, the bridge uses a constant argv list with shell=False, no PATH search, no eval/exec/pickle.
-    pattern-either:
-      - pattern: subprocess.$F(..., shell=True, ...)
-      - pattern: os.system(...)
-      - pattern: os.popen(...)
-      - pattern: shutil.which(...)
-      - pattern: eval(...)
-      - pattern: exec(...)
-      - pattern: pickle.loads(...)
-      - pattern: pickle.load(...)
-    paths:
-      include: ["**/bridge.py", "**/wrapper.py", "**/bridgepath.py"]
-
-  - id: wizclient-r40-bridge-no-http-client
-    languages: [python]
-    severity: ERROR
-    message: the control, the bridge carries no HTTP, socket or TLS code of its own.
-    pattern-either:
-      - pattern: import requests
-      - pattern: import urllib.$X
-      - pattern: import http.client
-      - pattern: import socket
-      - pattern: import ssl
-      - pattern: from urllib import $X
-      - pattern: from http import $X
-    paths:
-      include: ["**/bridge.py", "**/wrapper.py", "**/bridgepath.py"]
-
-  # the rule / the control (change 2026-12-03 (b)): the bridge files build no document.  A caller's query goes through unchanged, so neither
-  # file formats, interpolates or templates text.  (The `+` and `join` clauses of the rule are an AST test in the wrapper tests/.)
-  - id: wizclient-r13-bridge-no-document-construction
-    languages: [python]
-    severity: ERROR
-    message: the rule, the bridge files never format, interpolate or template text; a document is passed through unchanged.
-    pattern-either:
-      - pattern: $S % $X
-      - pattern: $S.format(...)
-      - pattern: $S.format_map(...)
-      - pattern: string.Template(...)
-      - pattern: f"..."
-    paths:
-      include: ["**/bridge.py", "**/wrapper.py", "**/bridgepath.py"]
-
-  # ---- the five-name bridge (python/wrapper.py), the review the fix: rules that apply to it and stay at zero hits ----
-  - id: wizclient-shim-no-token-in-output
-    languages: [python]
-    severity: ERROR
-    message: the control, a token or the cache contents must never be printed, exited with, raised or formatted into output.
-    pattern-either:
-      - pattern: print(..., get_access_token(...), ...)
-      - pattern: print(..., _load_cache(...), ...)
-      - pattern: print(..., $C["access_token"], ...)
-      - pattern: print(..., $C["refresh_token"], ...)
-      - pattern: print(..., $C.get("access_token"), ...)
-      - pattern: print(..., $C.get("refresh_token"), ...)
-      - pattern: sys.exit(..., get_access_token(...), ...)
-      - pattern: raise SystemExit(..., get_access_token(...), ...)
-      - pattern: f"...{get_access_token(...)}..."
-      - pattern: f"...{$C["access_token"]}..."
-      - pattern: f"...{$C["refresh_token"]}..."
-    paths:
-      include: ["**/wrapper.py"]
-
-  - id: wizclient-shim-no-direct-http
-    languages: [python]
-    severity: ERROR
-    message: the control, the bridge sends nothing itself and imports no HTTP client; every request goes through bridge and the binary.
-    pattern-either:
-      - pattern: requests.$M(...)
-      - pattern: $S.post(...)
-      - pattern: urllib.request.urlopen(...)
-      - pattern: http.client.$C(...)
-      - pattern: import requests
-      - pattern: import socket
-      - pattern: import ssl
-      - pattern: import urllib3
-      - pattern: eval(...)
-      - pattern: exec(...)
-      - pattern: os.system(...)
-      - pattern: subprocess.$F(...)
-    paths:
-      include: ["**/wrapper.py"]

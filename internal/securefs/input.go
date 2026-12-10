@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package securefs
 
 import (
@@ -25,7 +27,7 @@ func under(path, dir string) bool {
 // result is a handle reached through real directories only.  This is atomic per step and cannot be defeated by swapping any
 // component for a symlink at any moment: a swap before a step makes the Lstat or the inode comparison fail, and a swap after a
 // step cannot matter, because the walk continues from the handle and not from the name.  (An earlier version Lstat-ed every
-// path prefix by name and compared only the last with the handle; swapping an ancestor between those calls passed, the fix.)
+// path prefix by name and compared only the last with the handle; swapping an ancestor between those calls passed.)
 func openPinnedRoot(resolved string) (*os.Root, error) {
 	if !filepath.IsAbs(resolved) || filepath.Clean(resolved) != resolved {
 		return nil, errors.New("root path is not absolute and clean")
@@ -72,7 +74,7 @@ func ReadInputFile(path, allowedRoot string, forbidden []string, maxBytes int64)
 }
 
 // ReadInputFileExactRoot is ReadInputFile for a root whose whole path is already symlink-free (the stored workspace path plus
-// "/reports", the fix).  The ancestors are not resolved: a symlink anywhere in the root's path is refused, and openPinnedRoot walks the
+// "/reports").  The ancestors are not resolved: a symlink anywhere in the root's path is refused, and openPinnedRoot walks the
 // full path, so replacing the workspace directory (or any ancestor) with a symlink cannot move the root, with or without a race.
 func ReadInputFileExactRoot(path, allowedRoot string, forbidden []string, maxBytes int64) ([]byte, error) {
 	return readInputFile(path, allowedRoot, forbidden, maxBytes, true)
@@ -123,10 +125,10 @@ func readInputFile(path, allowedRoot string, forbidden []string, maxBytes int64,
 			return nil, refuse("input file is in a protected directory: " + p(path))
 		}
 	}
-	//(b), settled 2026-11-12: no symlink may lead OUTSIDE the input root; a symlink that stays inside it may be followed.
+	// No symlink may lead OUTSIDE the input root; a symlink that stays inside it may be followed.
 	// A final-component link is resolved here, must land inside the root and outside every protected directory, and the
 	// file that is opened is the link's target, through the pinned os.Root and with O_NOFOLLOW.  A link swapped in afterwards that
-	// points outside the root is refused by os.Root; one that points inside the root is followed, which the control allows.
+	// points outside the root is refused by os.Root; one that points inside the root is followed, which is allowed.
 	if target, terr := filepath.EvalSymlinks(full); terr == nil && target != full {
 		if !under(target, rootResolved) {
 			return nil, refuse("input file is a symlink leading outside the allowed input directory: " + p(path))

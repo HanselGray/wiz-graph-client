@@ -1,12 +1,13 @@
-// Package transport is the GraphQL transport: read-only gate, rate limit, retry, gateway detection, typed errors
-//.
+// SPDX-License-Identifier: Apache-2.0
+
+// Package transport is the GraphQL transport: read-only gate, rate limit, retry, gateway detection, typed errors.
 //
-// Behaviour carried over from wrapper.gql: up to 10 attempts, exponential backoff capped at 30 s, 90 s timeout, 429
+// Behaviour: up to 10 attempts, exponential backoff capped at 30 s, 90 s timeout, 429
 // with Retry-After (integer seconds or an HTTP date), 5xx and invalid-JSON retry, network errors retried, the 4xx body
-// surfaced because Wiz names the bad field (sanitized and length-capped, the control), partial data with errors is a failure.
+// surfaced because Wiz names the bad field (sanitized and length-capped), partial data with errors is a failure.
 //
-// Changed on purpose:
-//   - every document passes the read-only gate and is serialized exactly once (gate.BuildRequestBody, the control);
+// Also:
+//   - every document passes the read-only gate and is serialized exactly once (gate.BuildRequestBody);
 //   - a Wiz-origin 401 forces ONE token refresh (re-reading the cache under the lock) and re-checks the API host before
 //     the retry; a second 401 is AUTH_REQUIRED instead of nine more identical retries;
 //   - a gateway-origin 401, 403 or 407 fails fast and never triggers a refresh;
@@ -253,7 +254,7 @@ func httpError(r *netio.Result) error {
 	var detail string
 	if json.Valid(body) {
 		detail = sanitize.JSONBlock(body, sanitize.BodyLimit)
-	} else { // F5: the same typed, capped handling when the body is not parseable or is too deeply nested
+	} else { // the same typed, capped handling when the body is not parseable or is too deeply nested
 		n := min(len(body), sanitize.BodyLimit)
 		detail = sanitize.String(string(body[:n]), sanitize.BodyLimit)
 	}

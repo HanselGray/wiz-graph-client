@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -18,7 +20,7 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
 )
 
-// the fix: isTerminal must be a real terminal test.  /dev/null is a character device and used to count as one.
+// isTerminal must be a real terminal test.  /dev/null is a character device and used to count as one.
 
 func TestIsTerminalIsFalseForEverythingThatIsNotATerminal(t *testing.T) {
 	devnullR, err := os.Open(os.DevNull)
@@ -84,7 +86,7 @@ func TestIsTerminalIsTrueForAPseudoTerminal(t *testing.T) {
 	}
 }
 
-// The in-process half of the the fix scenario: stdin is a *os.File on /dev/null.  isTerminal(stdin) is false, so the handler is not
+// The in-process half of the scenario: stdin is a *os.File on /dev/null.  isTerminal(stdin) is false, so the handler is not
 // interactive whatever stderr is, and ensure-login with no token fails at once with AUTH_REQUIRED and sends nothing.
 func TestBridgeEnsureLoginWithDevNullStdinNeverStartsADeviceLogin(t *testing.T) {
 	clean(t)
@@ -108,7 +110,7 @@ func TestBridgeEnsureLoginWithDevNullStdinNeverStartsADeviceLogin(t *testing.T) 
 	}
 }
 
-// The reader's scenario against the real binary (probe_tty.py): stdin AND stderr are /dev/null, no cached token, a fake identity
+// The scenario against the real binary: stdin AND stderr are /dev/null, no cached token, a fake identity
 // provider that would answer a device-code request.  Before the fix: a device-code request and a wait for the whole device timeout.
 // After: AUTH_REQUIRED at once and no request at all.
 func TestBridgeEnsureLoginWithStdinAndStderrOnDevNullFailsAtOnceWithNoAuthRequest(t *testing.T) {

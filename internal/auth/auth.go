@@ -1,10 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auth is device-code login, the token cache, refresh and api_url resolution.
 //
-// Behaviour carried over from wrapper.py: device flow, 15-minute access tokens refreshed when fewer than 60 s
-// remain, resolve_api_url precedence (explicit argument, then WIZ_API_URL, then the cached api_url, then the JWT
-// claim), and the flat ~/.wiz/tokens.json format.
+// Behaviour: device flow, 15-minute access tokens refreshed when fewer than 60 s remain, api_url precedence
+// (explicit argument, then WIZ_API_URL, then the cached api_url, then the JWT claim), and the flat ~/.wiz/tokens.json
+// format.
 //
-// Added by design:
+// Also:
 //   - refresh is serialized across goroutines (one in-process mutex per lock file) AND across processes (flock on a
 //     sidecar lock file).  After taking the lock the cache is re-read and expiry re-checked, so a second waiter uses
 //     the token the first one just obtained instead of burning the rotating refresh token.
@@ -95,7 +97,7 @@ func JWTExp(token string) (float64, bool) {
 }
 
 // JWTAPIURL derives the GraphQL endpoint from token claims.  It returns a VALIDATED URL or "".  A claim that looks like
-// an API host but fails the control allowlist is a hard error, as is a dc claim that produces an invalid host: a failing
+// an API host but fails the host allowlist is a hard error, as is a dc claim that produces an invalid host: a failing
 // value is never skipped in favour of another claim.
 func JWTAPIURL(token string) (string, error) {
 	claims := jwtClaims(token)
@@ -492,7 +494,7 @@ func (a *Auth) Login(ctx context.Context, opt LoginOptions) error {
 	if !ok1 || !ok2 {
 		return wizerr.New(wizerr.HTTPError, "device authorization response had non-numeric timing fields").WithDetail("status", 200)
 	}
-	// F12: the IdP does not get to choose a tight loop (interval 0), a negative sleep or an unbounded wait.
+	// the IdP does not get to choose a tight loop (interval 0), a negative sleep or an unbounded wait.
 	if interval < config.PollIntervalMin {
 		interval = config.PollIntervalMin
 	}

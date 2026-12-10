@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -10,12 +12,12 @@ import (
 	"testing"
 )
 
-const goodImage = "cgr.dev/chainguard/go@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8"
+const goodImage = "cgr.dev/chainguard/go@sha256:14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea"
 
 func goodPin(mods ...func(string) string) []byte {
 	p := "image: " + goodImage + "\nplatform: linux/amd64\ngo-version: go1.27.4\n" +
-		"index-digest: sha256:efd9a73a3a1d37fa9a207ab859d7f9d09eb9023d1f2e9438b45714ffc6a582b2\n" +
-		"config-digest: sha256:1bcdca5cfce8e57454dfdf319c945b56cc374465c5dae712b6ef0de87dd3a6c2\nsource-tag: example.com/go:1.27.4-r0\n"
+		"index-digest: sha256:d73ba9ffbd5dc7174c117143df99adb4a5d1c0e306059a3daff05c8851a3d753\n" +
+		"config-digest: sha256:eca9841e712c36f60daa243eaa129adca3cfece36204df7d5b93cd77a44f5bac\nsource-tag: chainguard/go:latest-dev\n"
 	for _, m := range mods {
 		p = m(p)
 	}
@@ -46,20 +48,20 @@ func TestSeededNegativeReleasePins(t *testing.T) {
 		mod  string
 		want string
 	}{
-		"a tag instead of a digest":             {goodPin(replace("@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", ":1.27.4-r0")), goodMod, "image must be"},
-		"latest":                                {goodPin(replace("@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", ":latest")), goodMod, "image must be"},
+		"a tag instead of a digest":             {goodPin(replace("@sha256:14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", ":1.27.4-r0")), goodMod, "image must be"},
+		"latest":                                {goodPin(replace("@sha256:14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", ":latest")), goodMod, "image must be"},
 		"a tag before the digest":               {goodPin(replace("go@sha256", "go:1.27.4@sha256")), goodMod, "image must be"},
-		"no registry host":                      {goodPin(replace("registry.example.com/", "")), goodMod, "image must be"},
-		"another registry":                      {goodPin(replace("registry.example.com", "cgr.dev")), goodMod, "image must be"},
-		"a look-alike registry":                 {goodPin(replace("registry.example.com/", "registry.example.com.evil.example/")), goodMod, "image must be"},
-		"a short digest":                        {goodPin(replace("a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", "a6d5d9386f70")), goodMod, "image must be"},
-		"an upper-case digest":                  {goodPin(replace("a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", "A6D5D9386F70AAAE6D1B102D34A02828E353CD502ED546EF85DA8C4B94EFE3C8")), goodMod, "image must be"},
+		"no registry host":                      {goodPin(replace("cgr.dev/", "")), goodMod, "image must be"},
+		"another registry":                      {goodPin(replace("cgr.dev/chainguard", "registry.example.com/chainguard")), goodMod, "image must be"},
+		"a look-alike registry":                 {goodPin(replace("cgr.dev/", "cgr.dev.evil.example/")), goodMod, "image must be"},
+		"a short digest":                        {goodPin(replace("14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", "14cb2fb5cc6d")), goodMod, "image must be"},
+		"an upper-case digest":                  {goodPin(replace("14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", "A6D5D9386F70AAAE6D1B102D34A02828E353CD502ED546EF85DA8C4B94EFE3C8")), goodMod, "image must be"},
 		"a md5-style algorithm":                 {goodPin(replace("@sha256:", "@sha512:")), goodMod, "image must be"},
-		"a go older than the minimum":           {goodPin(replace("go1.27.4", "go1.27.3")), "module x\n\ntoolchain go1.27.3\n", "below the control minimum"},
-		"go 1.25":                               {goodPin(replace("go1.27.4", "go1.25.6")), "module x\n\ntoolchain go1.25.6\n", "below the control minimum"},
+		"a go older than the minimum":           {goodPin(replace("go1.27.4", "go1.27.3")), "module x\n\ntoolchain go1.27.3\n", "below the minimum"},
+		"go 1.25":                               {goodPin(replace("go1.27.4", "go1.25.6")), "module x\n\ntoolchain go1.25.6\n", "below the minimum"},
 		"a go that is not exact":                {goodPin(replace("go1.27.4", "go1.27")), goodMod, "one exact version"},
 		"a go range":                            {goodPin(replace("go1.27.4", "go1.27.4+")), goodMod, "one exact version"},
-		"a go that differs from go.mod":         {goodPin(replace("go1.27.4", "go1.27.5")), goodMod, "must equal the toolchain line"},
+		"a go that differs from go.mod":         {goodPin(replace("go1.27.4", "go1.27.6")), goodMod, "must equal the toolchain line"},
 		"a go.mod without a toolchain line":     {goodPin(), "module x\n\ngo 1.25\n", "must equal the toolchain line"},
 		"a darwin image":                        {goodPin(replace("linux/amd64", "darwin/arm64")), goodMod, "darwin is a build target"},
 		"an unknown platform":                   {goodPin(replace("linux/amd64", "windows/amd64")), goodMod, "platform is not one of"},
@@ -67,11 +69,11 @@ func TestSeededNegativeReleasePins(t *testing.T) {
 		"a repeated key":                        {goodPin(func(s string) string { return s + "platform: linux/amd64\n" }), goodMod, "appears twice"},
 		"a missing key":                         {goodPin(replace("platform: linux/amd64\n", "")), goodMod, "key platform is missing"},
 		"a line without a value":                {goodPin(func(s string) string { return s + "oops\n" }), goodMod, "is not \"key: value\""},
-		"a bad config digest":                   {goodPin(replace("sha256:1bcdca5cfce8e57454dfdf319c945b56cc374465c5dae712b6ef0de87dd3a6c2", "sha256:1bcd")), goodMod, "config-digest is not"},
+		"a bad config digest":                   {goodPin(replace("sha256:eca9841e712c36f60daa243eaa129adca3cfece36204df7d5b93cd77a44f5bac", "sha256:eca9")), goodMod, "config-digest is not"},
 		"trailing spaces on a value":            {goodPin(replace("go1.27.4\n", "go1.27.4 \n")), goodMod, "is not \"key: value\""},
 		"an empty file":                         {nil, goodMod, "key image is missing"},
-		"an image without any digest or tag":    {goodPin(replace("@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", "")), goodMod, "image must be"},
-		"a digest with a tag-looking host:port": {goodPin(replace("registry.example.com/", "registry.example.com:5000/")), goodMod, "image must be"},
+		"an image without any digest or tag":    {goodPin(replace("@sha256:14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", "")), goodMod, "image must be"},
+		"a digest with a tag-looking host:port": {goodPin(replace("cgr.dev/", "cgr.dev:5000/")), goodMod, "image must be"},
 	}
 	for name, c := range cases {
 		_, bad := CheckReleasePin(c.pin, []byte(c.mod))
@@ -90,7 +92,7 @@ func TestSeededNegativeReleasePins(t *testing.T) {
 
 // The two messages that tell a person what to fix when a tag is used, checked on their own.
 func TestTheTagMessagesAreSpecific(t *testing.T) {
-	_, bad := CheckReleasePin(goodPin(replace("@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", ":1.27.4-r0")), []byte(goodMod))
+	_, bad := CheckReleasePin(goodPin(replace("@sha256:14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", ":1.27.4-r0")), []byte(goodMod))
 	if !strings.Contains(strings.Join(bad, "\n"), "never named by tag") {
 		t.Errorf("a tag-only image does not say so: %v", bad)
 	}
@@ -106,10 +108,10 @@ const hash64 = "2ef502c0eabc4e3a0a596274164b5aa467f2638c5ec8bc74a83c725e65546877
 
 func goodManifest(mods ...func(string) string) []byte {
 	m := "# comment\nmanifest-version: 1\nmodule: example.invalid/wiz-graph-client\ncommit: " + commit40 + "\nversion: " + commit40[:12] + "\ntarget: linux/amd64\n" +
-		"image: " + goodImage + "\nimage-platform: linux/amd64\nwrapper-r39-hash: " + hash64 + "\nwrapper-state-at-build: UNKNOWN\ngo-version: go1.27.4\n" +
+		"image: " + goodImage + "\nimage-platform: linux/amd64\ngo-version: go1.27.4\n" +
 		"go-env: CGO_ENABLED=0 GOFLAGS=-mod=readonly GOWORK=off GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOTOOLCHAIN=go1.27.4 GOAMD64=v1\n" +
 		"build-command: go build -trimpath -buildvcs=true -ldflags \"-s -w -X example.invalid/internal/version.Version=31701f2aaaaa\" -o /out/x ./cmd/x\n" +
-		"r39-hash: " + hash64 + "\ngo-sum-sha256: " + hash64 + "\nvcs-modified: false\nbinary: wiz-graph-client-linux-amd64\nbinary-sha256: " + hash64 + "\nbinary-size: 9160704\n"
+		"critical-hash: " + hash64 + "\ngo-sum-sha256: " + hash64 + "\nvcs-modified: false\nbinary: wiz-graph-client-linux-amd64\nbinary-sha256: " + hash64 + "\nbinary-size: 9160704\n"
 	for _, f := range mods {
 		m = f(m)
 	}
@@ -132,13 +134,13 @@ func TestTheReleaseManifestChecksAgainstThePinAndTheTree(t *testing.T) {
 		currentHash string
 		want        string
 	}{
-		"a stale the control hash":                  {goodManifest(), strings.Repeat("0", 64), "is not the hash of this tree"},
-		"another image":                     {goodManifest(replace("a6d5d9386f70", "b6d5d9386f70")), hash64, "differs from"},
-		"a tag image":                       {goodManifest(replace("@sha256:a6d5d9386f70aaae6d1b102d34a02828e353cd502ed546ef85da8c4b94efe3c8", ":1.27.4")), hash64, "image is not digest-pinned"},
-		"another go":                        {goodManifest(replace("go-version: go1.27.4", "go-version: go1.27.5")), hash64, "go-version"},
+		"a stale critical-files hash":       {goodManifest(), strings.Repeat("0", 64), "is not the hash of this tree"},
+		"another image":                     {goodManifest(replace("14cb2fb5cc6d", "24cb2fb5cc6d")), hash64, "differs from"},
+		"a tag image":                       {goodManifest(replace("@sha256:14cb2fb5cc6db55f06b3759b7686294b038a2a9e193819f928bf9265b22137ea", ":1.27.4")), hash64, "image is not digest-pinned"},
+		"another go":                        {goodManifest(replace("go-version: go1.27.4", "go-version: go1.27.6")), hash64, "go-version"},
 		"another platform":                  {goodManifest(replace("image-platform: linux/amd64", "image-platform: linux/arm64")), hash64, "image-platform"},
 		"a short commit":                    {goodManifest(replace("commit: "+commit40, "commit: 31701f2")), hash64, "40-digit commit"},
-		"a version that is not the commit":  {goodManifest(replace("version: 31701f2aaaaa", "version: 1")), hash64, "is not an abbreviation"},
+		"a version that is not the commit":  {goodManifest(replace("version: 31701f2aaaaa", "version: aaaaaaaaaaaa")), hash64, "is not an abbreviation"},
 		"a short version":                   {goodManifest(replace("version: 31701f2aaaaa", "version: 31701f")), hash64, "is not an abbreviation"},
 		"a dirty build":                     {goodManifest(replace("vcs-modified: false", "vcs-modified: true")), hash64, "clean commit"},
 		"a bad binary hash":                 {goodManifest(replace("binary-sha256: "+hash64, "binary-sha256: abc")), hash64, "binary-sha256 is not"},
@@ -156,11 +158,6 @@ func TestTheReleaseManifestChecksAgainstThePinAndTheTree(t *testing.T) {
 		"another manifest version":          {goodManifest(replace("manifest-version: 1", "manifest-version: 2")), hash64, "manifest-version"},
 		"another target":                    {goodManifest(replace("target: linux/amd64", "target: plan9/386")), hash64, "target is not"},
 		"a missing line":                    {goodManifest(replace("binary-size: 9160704\n", "")), hash64, "key binary-size is missing"},
-		"no wrapper hash":                 {goodManifest(replace("wrapper-r39-hash: "+hash64+"\n", "")), hash64, "key wrapper-r39-hash is missing"},
-		"a bad wrapper hash":              {goodManifest(replace("wrapper-r39-hash: "+hash64, "wrapper-r39-hash: abc")), hash64, "wrapper-r39-hash is not"},
-		"no wrapper state":                {goodManifest(replace("wrapper-state-at-build: UNKNOWN\n", "")), hash64, "key wrapper-state-at-build is missing"},
-		"a wrapper state that is neither": {goodManifest(replace("UNKNOWN", "PENDING")), hash64, "neither APPROVED nor UNKNOWN"},
-		"a lower-case wrapper state":      {goodManifest(replace("UNKNOWN", "approved")), hash64, "neither APPROVED nor UNKNOWN"},
 	}
 	for name, c := range cases {
 		_, bad := CheckReleaseManifest(c.m, pin, c.currentHash)
@@ -174,7 +171,7 @@ func TestTheReleaseManifestChecksAgainstThePinAndTheTree(t *testing.T) {
 	}
 }
 
-// A manifest in the repository, once there, must agree with the pin and be well formed.  Its the control hash is NOT compared here: the
+// A manifest in the repository, once there, must agree with the pin and be well formed.  Its critical-files hash is NOT compared here: the
 // hash moves with every edit to a security-critical file, and `go test` must not turn red between a change and the next release;
 // `make release-check` compares it, and that is the gate before a release is signed off.
 func TestTheCommittedManifestAgreesWithThePin(t *testing.T) {
@@ -202,7 +199,6 @@ func TestTheReleaseScriptsKeepTheirHardening(t *testing.T) {
 		`--user "$uid:$gid"`, "-e GOWORK=off", "-e GOFLAGS=-mod=readonly", "-e CGO_ENABLED=0", "-e GOPROXY=https://proxy.golang.org", "-e GOSUMDB=sum.golang.org",
 		"-e GOENV=off", `-e GOTOOLCHAIN="$gover"`, "-e GOAMD64=v1", "-e GOARM64=v8.0", "--tmpfs \"/work:rw,exec,", "git clone --quiet --no-local --no-checkout", "core.hooksPath=/dev/null",
 		"working tree is not clean", "is not a digest-pinned reference", "GIT_CONFIG_GLOBAL=/dev/null",
-		"is not path-clean", "wrapper-r39-hash: $wq_hash", "wrapper-state-at-build: $wq_state", "the commit's security/bridge-pins.txt says",
 	} {
 		if !strings.Contains(host, need) {
 			t.Errorf("scripts/release.sh lacks %q", need)
@@ -236,7 +232,7 @@ func TestTheReleaseScriptsKeepTheirHardening(t *testing.T) {
 	list := string(read(t, ListFile))
 	for _, f := range []string{ReleasePinFile, "scripts/release.sh", "scripts/release-inner.sh", "scripts/release-selftest.sh"} {
 		if !strings.Contains(list, "\n"+f+"\n") {
-			t.Errorf("%s is not in %s, so the control hash does not bind it", f, ListFile)
+			t.Errorf("%s is not in %s, so the critical-files hash does not bind it", f, ListFile)
 		}
 	}
 	if strings.Contains(list, "\n"+ReleaseManifestFile+"\n") {

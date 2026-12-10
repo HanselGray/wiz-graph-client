@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package transport
 
 import (
@@ -119,7 +121,7 @@ func TestACorruptStateFileIsTreatedAsEmpty(t *testing.T) {
 	}
 }
 
-func TestStateFileFollowsR31(t *testing.T) {
+func TestStateFileIsPrivate(t *testing.T) {
 	l, _, _ := rateRig(t, "2")
 	_ = l.Wait(context.Background())
 	for _, p := range []string{l.path, l.path + ".lock"} {

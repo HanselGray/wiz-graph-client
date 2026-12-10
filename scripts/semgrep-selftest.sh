@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # semgrep-selftest.sh: prove that every repo rule in semgrep/wiz-graph-client-rules.yaml fires on deliberately bad code
 # (semgrep/testdata/), so a rule that silently stopped matching is noticed.  Read-only; writes nothing in the repository.
 # Exit 0 when every rule id produced at least one finding.

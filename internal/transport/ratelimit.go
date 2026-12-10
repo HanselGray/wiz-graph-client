@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package transport
 
 import (
@@ -22,8 +24,8 @@ var (
 	limiterLocksGuard sync.Mutex
 )
 
-// FileLimiter is the cross-process rate limit of design 3.2.  Every bridge call is a separate process, so the
-// budget lives in a state file (the control rules) beside the token cache, ~/.wiz/ratelimit-<profile>.state.  A caller takes
+// FileLimiter is the cross-process rate limit.  Every bridge call is a separate process, so the
+// budget lives in a state file (private-file rules) beside the token cache, ~/.wiz/ratelimit-<profile>.state.  A caller takes
 // the flock, reads the next free slot, writes the following slot, releases the lock, and then sleeps until its slot.
 //
 // Clock handling: the state records the wall-clock time it was written.  If the clock is earlier than that, it moved

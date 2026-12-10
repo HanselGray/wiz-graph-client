@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package securefs
 
 import (
@@ -11,7 +13,7 @@ import (
 	"time"
 )
 
-// A failing fstat is a refusal, never a pass (the control: the check is on the open descriptor).
+// A failing fstat is a refusal, never a pass (the check is on the open descriptor).
 func TestAFailingFstatIsARefusalEverywhere(t *testing.T) {
 	dir := privDir(t)
 	p := filepath.Join(dir, "tokens.json")

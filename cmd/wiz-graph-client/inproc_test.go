@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -139,7 +141,7 @@ func TestInProcessBridge(t *testing.T) {
 	e := setup(t)
 	e.h.WriteCache(t, testutil.GoodCache("B", "https://api.us17.app.wiz.io/graphql"))
 	apiOK(e.f)
-	if st, out, _ := do(t, "", "bridge", "version"); st != 0 || !strings.Contains(out, `"bridge_sha256"`) {
+	if st, out, _ := do(t, "", "bridge", "version"); st != 0 || !strings.Contains(out, `"protocol":1`) {
 		t.Fatalf("%d %q", st, out)
 	}
 	req := `{"protocol":1,"api_url":null,"query":"{ projects { totalCount } }","variables":null,"operation_name":null}`
@@ -152,16 +154,11 @@ func TestInProcessBridge(t *testing.T) {
 	if st, out, _ := do(t, "", "bridge", "ensure-login"); st != 0 || !strings.Contains(out, `"ok":true`) {
 		t.Fatalf("%d %q", st, out)
 	}
-	// bridge verify, read-only, against the real wrapper directory
-	wq := testutil.WizQueryDir(t)
-	if st, out, errs := do(t, "", "bridge", "verify", "--dir", wq); st != 0 || strings.Count(out, "ok  ") != 4 || errs != "" {
-		t.Fatalf("%d %q %q", st, out, errs)
-	}
-	if st, _, errs := do(t, "", "bridge", "verify"); st != 2 || !strings.Contains(errs, "USAGE") {
-		t.Fatalf("%d %q", st, errs)
+	if st, _, _ := do(t, "", "bridge", "verify"); st != 2 {
+		t.Fatalf("bridge verify does not exist: %d", st)
 	}
 	if st, _, _ := do(t, "", "bridge", "install", "--dest", t.TempDir()); st != 2 {
-		t.Fatalf("bridge install no longer exists: %d", st)
+		t.Fatalf("bridge install does not exist: %d", st)
 	}
 	if st, out, _ := do(t, "", "bridge", "bogus"); st != 2 || !strings.Contains(out, "USAGE") {
 		t.Fatalf("%d %q", st, out)
@@ -171,7 +168,7 @@ func TestInProcessBridge(t *testing.T) {
 	}
 }
 
-// the fix end to end: what reaches stderr for a 400 body with CR and TAB after the JSON value.
+// end to end: what reaches stderr for a 400 body with CR and TAB after the JSON value.
 func TestAWiz400BodyWithTrailingCRAndTabNeverReachesStderrRaw(t *testing.T) {
 	clean(t)
 	e := setup(t)

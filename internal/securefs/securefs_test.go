@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package securefs
 
 import (
@@ -46,7 +48,7 @@ func mode(t *testing.T, path string) os.FileMode {
 	return fi.Mode().Perm()
 }
 
-//
+// Private files: creation modes, owner and mode checks.
 func TestFilesAre0600AndDirsAre0700AtCreationEvenWithUmask000(t *testing.T) {
 	old := syscall.Umask(0)
 	defer syscall.Umask(old)
@@ -369,14 +371,14 @@ func TestInstallDirPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("0755 install dir: %v", err)
 	}
-	if err := d.CreateExclusive("bridge.py", []byte("print()"), 0o644, "bridge source"); err != nil {
+	if err := d.CreateExclusive("helper.py", []byte("print()"), 0o644, "bridge source"); err != nil {
 		t.Fatal(err)
 	}
-	wantLocalFS(t, d.CreateExclusive("bridge.py", []byte("other"), 0o644, "bridge source"), "already exists")
-	if b, _ := os.ReadFile(filepath.Join(dir, "bridge.py")); string(b) != "print()" {
+	wantLocalFS(t, d.CreateExclusive("helper.py", []byte("other"), 0o644, "bridge source"), "already exists")
+	if b, _ := os.ReadFile(filepath.Join(dir, "helper.py")); string(b) != "print()" {
 		t.Fatalf("an existing file was replaced: %q", b)
 	}
-	if m := mode(t, filepath.Join(dir, "bridge.py")); m != 0o644 {
+	if m := mode(t, filepath.Join(dir, "helper.py")); m != 0o644 {
 		t.Fatalf("%o", m)
 	}
 	entries, _ := os.ReadDir(dir)
@@ -454,7 +456,7 @@ func TestLockTimesOutWhenAnotherHolderHasIt(t *testing.T) {
 	unlock2()
 }
 
-// RT3 building block: the flock excludes concurrent holders across goroutines and processes.
+// The flock excludes concurrent holders across goroutines and processes.
 func TestLockIsMutuallyExclusiveAcrossGoroutines(t *testing.T) {
 	dir := privDir(t)
 	p := filepath.Join(dir, "t.lock")
@@ -518,7 +520,7 @@ func TestErrorsNeverEchoContentAndPathsAreSanitized(t *testing.T) {
 	}
 }
 
-// ---- the control input files -----------------------------------------------------------------------------------------------
+// ---- input files -----------------------------------------------------------------------------------------------
 func TestReadInputFile(t *testing.T) {
 	ws := t.TempDir()
 	reports := filepath.Join(ws, "reports")

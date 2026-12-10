@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package netio
 
 import (
@@ -37,7 +39,7 @@ func post(t *testing.T, body string) (*Result, error) {
 	return PostJSON(context.Background(), goodURL, token, []byte(body), 5*time.Second, 1<<20)
 }
 
-// ---- gateway fixtures (carried over exactly) -----------------------------------------------------------------------
+// ---- gateway fixtures -----------------------------------------------------------------------
 type gwCase struct {
 	Name    string            `json:"name"`
 	Status  int               `json:"status"`
@@ -89,7 +91,7 @@ func TestGatewayDetectionEdges(t *testing.T) {
 	}
 }
 
-func TestGatewayMessageIsTheOldTextAndSanitized(t *testing.T) {
+func TestGatewayMessageIsOneSanitizedLine(t *testing.T) {
 	h := http.Header{}
 	h.Set("Via", "1.1 proxy")
 	r := &Result{Status: 403, Header: h}
@@ -114,7 +116,7 @@ func TestGatewayMessageIsTheOldTextAndSanitized(t *testing.T) {
 	}
 }
 
-// ----  the sink -----------------------------------------------------------------------------------------------------
+// ---- the sink -----------------------------------------------------------------------------------------------------
 func TestTheSinkRefusesForeignHostsAndNothingLeaves(t *testing.T) {
 	f := fake(t)
 	f.Handle(func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"data": 1}) })
@@ -175,7 +177,7 @@ func TestJSONNeverGoesToAuthEndpointsAndFormsOnlyToAuthEndpoints(t *testing.T) {
 	}
 }
 
-// ----  POST + application/json only, per-request header, no netrc ----------------------------------------------------
+// ---- POST + application/json only, per-request header, no netrc ----------------------------------------------------
 func TestRequestShape(t *testing.T) {
 	f := fake(t)
 	f.Handle(func(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +252,7 @@ func TestNetrcIsNeverConsulted(t *testing.T) {
 	}
 }
 
-// ----  redirects ------------------------------------------------------------------------------------------------------
+// ---- redirects ------------------------------------------------------------------------------------------------------
 func TestRedirectIsATypedErrorAndExactlyOneRequestIsMade(t *testing.T) {
 	for _, code := range []int{300, 301, 302, 303, 307, 308} {
 		f := fake(t)
@@ -312,7 +314,7 @@ func TestControlTheHarnessWouldFollowARedirect(t *testing.T) {
 	}
 }
 
-// ----  TLS ---------------------------------------------------------------------------------------------------------
+// ---- TLS ---------------------------------------------------------------------------------------------------------
 func TestTLSVerificationIsOnAndAnUntrustedCertificateIsRefused(t *testing.T) {
 	f := fake(t)
 	f.Handle(func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"data": 1}) })
@@ -333,7 +335,7 @@ func TestTLSVerificationIsOnAndAnUntrustedCertificateIsRefused(t *testing.T) {
 	}
 }
 
-// ---- the control and F4: response size, Content-Length ----------------------------------------------------------------------------
+// ---- response size, Content-Length ----------------------------------------------------------------------------
 func TestOversizeResponseIsRefusedAtTheCap(t *testing.T) {
 	f := fake(t)
 	body := strings.Repeat("x", 2000)

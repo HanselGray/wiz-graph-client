@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package gate
 
 import (
@@ -5,7 +7,7 @@ import (
 	"testing"
 )
 
-// the fix / the fix: the surrogate check is defence in depth behind the lexer, so several of its branches cannot be reached through
+// the surrogate check is defence in depth behind the lexer, so several of its branches cannot be reached through
 // Check (the lexer refuses a non-hex or truncated escape first).  They are exercised here directly, so the gate keeps 100%
 // statement coverage and the branches stay correct if the lexer ever becomes more lenient.
 //
@@ -85,7 +87,7 @@ func TestHexAt(t *testing.T) {
 	}
 }
 
-// A token span that is not inside the document is refused, not skipped (re-review of abcdef0, Info).
+// A token span that is not inside the document is refused, not skipped .
 func TestStringEscapesAreSafeRefusesABadSpan(t *testing.T) {
 	doc := []rune(`"abc"`)
 	for _, c := range []struct {
@@ -110,7 +112,7 @@ func TestStringEscapesAreSafeRefusesABadSpan(t *testing.T) {
 	}
 }
 
-// The the fix forms generator keeps its valid pairs as escapes (they once decayed into plain characters in the source).
+// The forms generator keeps its valid pairs as escapes (they once decayed into plain characters in the source).
 func TestFormsPoolKeepsItsEscapes(t *testing.T) {
 	joined := strings.Join(escapes, "|")
 	for _, want := range []string{esc("D83D") + esc("DE00"), esc("d83d") + esc("de00"), esc("DBFF") + esc("DFFF"), esc("D800"), esc("DC00")} {

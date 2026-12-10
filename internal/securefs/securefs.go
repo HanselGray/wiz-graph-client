@@ -1,4 +1,6 @@
-// Package securefs implements the private file handling of the control for token caches, lock files, rate-limit state and
+// SPDX-License-Identifier: Apache-2.0
+
+// Package securefs implements the private file handling for token caches, lock files, rate-limit state and
 // the workspace config.  POSIX only (Linux and macOS).
 //
 // Rules implemented here:

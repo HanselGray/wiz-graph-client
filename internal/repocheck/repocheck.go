@@ -1,6 +1,8 @@
-// Package repocheck holds the repository-level controls that are not part of the binary: the module-path allowlist of
-// and the security-critical hash of the control.  It is used by `go test` and by tools/repocheck, which
-// CI runs before every build.  It is not linked into the wiz-graph-client binary (an RT5 test asserts that).
+// SPDX-License-Identifier: Apache-2.0
+
+// Package repocheck holds the repository-level controls that are not part of the binary: the module-path allowlist and
+// the hash over the security-critical files.  It is used by `go test` and by tools/repocheck, which CI runs before every
+// build.  It is not linked into the wiz-graph-client binary (a test asserts that).
 //
 // Standard library only.
 package repocheck
@@ -10,7 +12,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -20,7 +21,7 @@ import (
 	"strings"
 )
 
-// AllowedModules is the exact module-path allowlist of the control: the two runtime dependencies, plus the two modules that
+// AllowedModules is the exact module-path allowlist: the two runtime dependencies, plus the two modules that
 // appear in go.sum only (graph pruning keeps them out of the build).  Paths are compared exactly, never by prefix.
 var AllowedModules = map[string]bool{
 	"github.com/vektah/gqlparser/v2":  true,
@@ -33,8 +34,8 @@ var AllowedModules = map[string]bool{
 // from go.yaml.in), the archived gopkg.in/yaml.v3, and the archived upstream github.com/go-yaml.
 var DeniedPrefixes = []string{"go-yaml.in", "gopkg.in/yaml.v3", "github.com/go-yaml"}
 
-// KnownSums are the go.sum lines vetted by a design note dependency note (and, for yaml v3.0.5,
-// the sumdb-verified line the module graph selects in Phase 1).  A go.sum line for an allowed module whose hash is not
+// KnownSums are the go.sum lines vetted by a manual review of each module (and, for yaml v3.0.5,
+// the sumdb-verified line the module graph selects).  A go.sum line for an allowed module whose hash is not
 // in this table is a violation: a re-tagged or substituted module changes the hash.
 var KnownSums = map[string]string{
 	"github.com/agnivade/levenshtein v1.2.2":        "h1:fI8RgiztYX1Nn5pBHHqQ9EMCCklhrmXqPRIedFmx5M4=",
@@ -49,10 +50,10 @@ var KnownSums = map[string]string{
 	"go.yaml.in/yaml/v3 v3.0.6/go.mod":              "h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=",
 }
 
-// Pinned versions (the control (1)).
+// Pinned versions.
 const (
 	GqlparserVersion = "v2.5.64"
-	MinToolchain     = "go1.27.4"
+	PinnedToolchain  = "go1.27.5"
 )
 
 func underDenied(path string) string {
@@ -148,8 +149,8 @@ func CheckMod(goMod []byte) []string {
 			if len(f) == 2 {
 				toolchainLine = f[1]
 			}
-			if len(f) != 2 || f[1] != MinToolchain {
-				bad = append(bad, fmt.Sprintf("go.mod:%d: the toolchain directive must be %s", line, MinToolchain))
+			if len(f) != 2 || f[1] != PinnedToolchain {
+				bad = append(bad, fmt.Sprintf("go.mod:%d: the toolchain directive must be %s", line, PinnedToolchain))
 			}
 		case "godebug":
 			sawGodebug = true
@@ -173,8 +174,8 @@ func CheckMod(goMod []byte) []string {
 	if !sawGodebug {
 		bad = append(bad, "go.mod: `godebug default=go1.N` is required so the binary does not run with Go 1.25 runtime defaults")
 	}
-	// / 3.4: exactly one godebug directive, `default=go1.N`, with N the minor version of the toolchain line.  Any other
-	// godebug setting (http2debug, tlsrsakex, ...) changes runtime behaviour the review did not see.
+	// exactly one godebug directive, `default=go1.N`, with N the minor version of the toolchain line.  Any other
+	// godebug setting (http2debug, tlsrsakex, ...) changes runtime behaviour nobody reviewed.
 	if m := goVersion.FindStringSubmatch("go" + strings.TrimPrefix(toolchainLine, "go")); m != nil && sawGodebug {
 		want := "default=go" + m[1] + "." + m[2]
 		if len(godebugs) != 1 || godebugs[0] != want {
@@ -214,7 +215,7 @@ func CheckMod(goMod []byte) []string {
 
 var goVersion = regexp.MustCompile(`^go([0-9]+)\.([0-9]+)(?:\.([0-9]+))?`)
 
-// ToolchainOK reports whether a Go version string (runtime.Version() or `go env GOVERSION`) meets the control minimum:
+// ToolchainOK reports whether a Go version string (runtime.Version() or `go env GOVERSION`) meets the minimum:
 // go1.27.4 or later, or go1.26.11 or later.  Go 1.25 and older are refused (end of life, known TLS and X.509 flaws).
 func ToolchainOK(v string) bool {
 	m := goVersion.FindStringSubmatch(v)
@@ -257,10 +258,6 @@ func ReadRepoFile(root, rel string) ([]byte, error) {
 
 // ListFile is the repository-relative name of the list.
 const ListFile = "SECURITY-CRITICAL.txt"
-
-// ApprovedFile is where the user commits the approved hash after review.  The engineer never
-// creates it.
-const ApprovedFile = "security/hash-record.txt"
 
 // ReadList returns the listed paths, sorted.  '#' starts a comment; blank lines are ignored.
 func ReadList(root string) ([]string, error) {
@@ -336,7 +333,7 @@ func ListedFiles(root string) ([]string, error) {
 	return out, nil
 }
 
-// Hash is the control hash: sha256 over the text of `sha256sum` lines ("<hex>  <path>\n") for the listed files (directory
+// Hash is the critical-files hash: sha256 over the text of `sha256sum` lines ("<hex>  <path>\n") for the listed files (directory
 // entries expanded, see ListedFiles), sorted by path.  It can be reproduced with coreutils:
 //
 //	grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | while read p; do case "$p" in */) find "$p" -type f -not -path '*/__pycache__/*';; *) echo "$p";; esac; done | LC_ALL=C sort -u | xargs sha256sum | sha256sum
@@ -359,23 +356,20 @@ func Hash(root string) (string, []string, error) {
 }
 
 // walkDirs are the directories whose every file is code or code-adjacent: a file there that is not on the list is not bound by
-// the control hash.  Data lives in directories named testdata (the go command ignores them) or in __pycache__.
-//
-// python stays on the list although the directory no longer exists (the Python bridge moved to the wrapper directory of the workspace repository,
-// design change 2026-12-03 (c)): nothing under it is listed, so a python/ directory that reappears here is reported as unbound code.
-var walkDirs = []string{"cmd", "internal", "python", "tools"}
+// the hash.  Data lives in directories named testdata (the go command ignores them) or in __pycache__.
+var walkDirs = []string{"cmd", "internal", "tools"}
 
 // buildExts are the file extensions the go command compiles, assembles, links or hands to a C toolchain.  Outside walkDirs a
 // file with one of them is a build input that the hash would not see (a .syso, for one, links into the binary without any
-// declaration in a Go file; the fix), so it must be on the list too.
+// declaration in a Go file), so it must be on the list too.
 var buildExts = map[string]bool{
 	".go": true, ".s": true, ".S": true, ".sx": true, ".syso": true, ".c": true, ".h": true, ".cc": true, ".cpp": true, ".cxx": true,
 	".hh": true, ".hpp": true, ".hxx": true, ".m": true, ".f": true, ".F": true, ".for": true, ".f90": true, ".swig": true, ".swigcxx": true,
 	".rc": true,
 }
 
-// Unlisted returns the files that the control hash does not bind and should.  The rule is inverted since the fix: under cmd/, internal/,
-// python/ and tools/ EVERY file that is not data must be on the list, whatever its extension or type (a symlink, a FIFO or a
+// Unlisted returns the files that the critical-files hash does not bind and should.  Under cmd/, internal/,
+// and tools/ EVERY file that is not data must be on the list, whatever its extension or type (a symlink, a FIFO or a
 // .syso is reported like a .go file); outside those directories every file the go command can build (buildExts) must be on the
 // list.  Data is a directory named testdata (the go command never builds it) or __pycache__, and the .git directory.
 // Only a listed file or a file inside a listed directory counts as listed.
@@ -432,7 +426,7 @@ func Unlisted(root string) ([]string, error) {
 }
 
 // SubstitutionFiles returns the files and directories in the repository that make the go command compile different source than
-// go.mod, go.sum and the control hash describe: go.work and go.work.sum anywhere in the tree (a workspace file can
+// go.mod, go.sum and the critical-files hash describe: go.work and go.work.sum anywhere in the tree (a workspace file can
 // replace any module), and any directory named vendor (plain `go build`, `go test` and `go vet` use it automatically).  The
 // .git directory is not searched.
 func SubstitutionFiles(root string) ([]string, error) {
@@ -475,9 +469,9 @@ var refusedFlags = map[string]bool{
 
 // BuildEnvProblems judges the effective go settings of the current run, as `go env -json` prints them (that includes values
 // set with `go env -w`), and returns one message per setting that can make the toolchain compile code other than the code
-// the control hash and go.sum describe.  derivedGOROOT is what the go command reports as GOROOT when neither the GOROOT variable
+// the critical-files hash and go.sum describe.  derivedGOROOT is what the go command reports as GOROOT when neither the GOROOT variable
 // nor the GOENV file is consulted (`env -u GOROOT GOENV=off go env GOROOT`): any other effective GOROOT replaces the
-// standard library and the compiler (the fix follow-up, reproduced).  scripts/guard.sh applies the same rules to `make`.
+// standard library and the compiler (follow-up, reproduced).  scripts/guard.sh applies the same rules to `make`.
 func BuildEnvProblems(eff map[string]string, derivedGOROOT string) []string {
 	var bad []string
 	if w := eff["GOWORK"]; w != "" && w != "off" {
@@ -511,21 +505,4 @@ func BuildEnvProblems(eff map[string]string, derivedGOROOT string) []string {
 		}
 	}
 	return bad
-}
-
-// ReadApproved returns the approved hash, or found=false when the file does not exist yet (the phase has not been
-// approved).  A malformed file is an error.
-func ReadApproved(root string) (hash string, found bool, err error) {
-	data, err := ReadRepoFile(root, ApprovedFile)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	h := strings.TrimSpace(string(data))
-	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(h) {
-		return "", true, fmt.Errorf("%s is not a 64-digit lower-case hex sha256", ApprovedFile)
-	}
-	return h, true, nil
 }

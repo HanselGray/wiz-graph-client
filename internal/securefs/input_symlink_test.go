@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package securefs
 
 import (
@@ -9,7 +11,7 @@ import (
 	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
 )
 
-//(b) as settled by the architect (design commit abcdef0): no symlink leads OUTSIDE the input root.  The root is the
+// No symlink leads OUTSIDE the input root.  The root is the
 // resolved <workspace>/reports/, the file is opened through os.Root with a root-relative path, and a symlink that stays
 // inside the root may be followed.  Two cases pin that reading of the rule.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -8,7 +10,7 @@ import (
 	"testing"
 )
 
-// the review the fix: the build-environment guard must fire.  scripts/guard-selftest.sh builds hostile environments (shell
+// The build-environment guard must fire.  scripts/guard-selftest.sh builds hostile environments (shell
 // variables and GOENV files like the ones `go env -w` writes) and asserts that `make guard` refuses each of them, that
 // a clean environment passes, and that GOPROXY is pinned.
 func TestTheBuildGuardFiresOnAHostileEnvironment(t *testing.T) {
@@ -26,7 +28,7 @@ func TestTheBuildGuardFiresOnAHostileEnvironment(t *testing.T) {
 		t.Fatalf("guard self-test failed: %v\n%s", err, out)
 	}
 	for _, want := range []string{"refused: GOENV: GOSUMDB=off", "refused: GOENV: GONOSUMDB=*", "refused: GOENV: GOINSECURE=*", "passes: clean environment", "all cases behave",
-		// the fix and its follow-up: each of these substituted code with a green guard before
+		// and its follow-up: each of these substituted code with a green guard before
 		"refused: env: GOWORK=<file>", "refused: go.work in the repository root", "refused: go.work in a parent directory",
 		"refused: env: GOROOT=<other tree>", "refused: env: GOCACHEPROG", "refused: env: GOEXPERIMENT", "refused: env: GO111MODULE=off",
 		"refused: env: GOTOOLCHAIN=go1.27.4+path", "refused: GOENV: GOFLAGS=-overlay", "refused: GOENV: GOFLAGS=-toolexec",
@@ -37,7 +39,7 @@ func TestTheBuildGuardFiresOnAHostileEnvironment(t *testing.T) {
 	}
 }
 
-// the fix: the self-test used to fail when GOSUMDB (or any setting it seeds through a GOENV file) was exported in the caller's shell,
+// The self-test used to fail when GOSUMDB (or any setting it seeds through a GOENV file) was exported in the caller's shell,
 // because the exported value outranks the GOENV file.  It now unsets everything the guard reads; this test exports hostile values
 // and the self-test must still behave.
 func TestTheBuildGuardSelfTestIsHermeticAgainstExportedGoSettings(t *testing.T) {

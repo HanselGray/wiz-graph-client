@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package gate is the read-only gate.  It decides, from a parse and never from a substring
 // search, whether a GraphQL document may be sent.  Only queries leave this process.
 //
@@ -158,7 +160,7 @@ func prescan(src *ast.Source) (int, error) {
 			return count, nil
 		}
 		// Places where gqlparser is more lenient than the GraphQL specification and graphql-js, found by the differential
-		// run against the the baseline gate.  A document that relies on any of them is refused: the lenient reading
+		// run against the reference gate.  A document that relies on any of them is refused: the lenient reading
 		// is a place where the server's lexer could see different tokens than ours.
 		if (prev.Kind == lexer.Int || prev.Kind == lexer.Float) && prev.Pos.End == tok.Pos.Start &&
 			(tok.Kind == lexer.Name || tok.Kind == lexer.Int || tok.Kind == lexer.Float) {
@@ -167,7 +169,7 @@ func prescan(src *ast.Source) (int, error) {
 		if (tok.Kind == lexer.String || tok.Kind == lexer.BlockString) && depth == 0 {
 			return 0, refuse("a string at the top level (a description) is not allowed")
 		}
-		// the review the fix: two more constructs that gqlparser accepts and graphql-core refuses.  Fragment variable definitions
+		// Two more constructs that gqlparser accepts and graphql-core refuses.  Fragment variable definitions
 		// are an experimental syntax, `fragment F($x: Int) on Q`: a "(" straight after the fragment's name at the top level (a
 		// comment between the two does not hide it).  An unpaired surrogate escape in a string is refused as well.
 		if tok.Kind == lexer.ParenL && depth == 0 && sig.Kind == lexer.Name && sig2.Kind == lexer.Name && sig2.Value == "fragment" {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package config
 
 import (
@@ -8,7 +10,7 @@ import (
 )
 
 // RefusedEnv are the Go runtime knobs the binary will not start with.  GODEBUG can switch on http2debug header
-// logging (which prints the Authorization header) and re-enable old TLS and X.509 behaviour; GOTRACEBACK controls
+// logging (which prints the Authorization header) and re-enable older TLS and X.509 behaviour; GOTRACEBACK controls
 // crash output and core dumps.
 var RefusedEnv = []string{"GODEBUG", "GOTRACEBACK"}
 
@@ -38,7 +40,7 @@ func CoreLimit() (uint64, error) {
 	return uint64(r.Cur), nil
 }
 
-// Hardening applies the start-up checks of the control: refuse GODEBUG and GOTRACEBACK, then turn core dumps off.  (The
+// Hardening applies the start-up checks: refuse GODEBUG and GOTRACEBACK, then turn core dumps off.  (The
 // debug.SetTraceback("none") call in cmd/wiz-graph-client main is not part of these controls; see the note there.)
 func Hardening() error {
 	if err := CheckRuntimeEnv(os.Getenv); err != nil {

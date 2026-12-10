@@ -1,0 +1,146 @@
+# wiz-graph-client
+
+wiz-graph-client is a command-line client for the Wiz GraphQL API. It is a single static Go binary that signs in with the Wiz device-code flow, sends read-only queries, and prints the result as JSON. It refuses every document that is not a single query. It is a personal project by a Wiz user and is not affiliated with or endorsed by Wiz.
+
+## Install and build
+
+You need Go 1.27.5 or later, and `make`. With the default `GOTOOLCHAIN=auto`, the `go` command downloads the toolchain named in `go.mod` from `proxy.golang.org` and checks it against `sum.golang.org`.
+
+```sh
+git clone https://github.com/HanselGray/wiz-graph-ql-client.git
+cd wiz-graph-ql-client
+make build        # writes bin/wiz-graph-client
+make test         # offline, uses fake servers on loopback
+```
+
+`make build` runs `make verify` first. That target checks the module checksums, the module allowlist, the repository tree and the build environment, and refuses to continue if any of them fails. See the verification section below.
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `wiz-graph-client login [--profile p] [--api-url url]` | Starts the device-code login in your browser. It is the only command that stores an API endpoint. |
+| `wiz-graph-client query -f <file\|-> [--vars file] [--op name] [--profile p] [--api-url url]` | Sends one read-only query and prints the JSON result. |
+| `wiz-graph-client init --workspace <absolute path>` | Sets the workspace root once. Query and variable files must sit under `<workspace>/reports/`. |
+| `wiz-graph-client bridge <gql\|api-url\|ensure-login\|version>` | Machine interface for wrapper programs. It reads one JSON request on stdin and writes one JSON envelope on stdout. |
+| `wiz-graph-client version` | Prints the version, the VCS revision, the Go version and the module list. |
+
+A first session looks like this.
+
+```sh
+wiz-graph-client init --workspace "$HOME/wiz"
+wiz-graph-client login --api-url https://api.us17.app.wiz.io/graphql
+echo '{ projects(first: 5) { nodes { name } } }' > "$HOME/wiz/reports/projects.graphql"
+wiz-graph-client query -f "$HOME/wiz/reports/projects.graphql"
+```
+
+The client reads these environment variables, and none of them holds a credential.
+
+| Variable | Effect |
+|---|---|
+| `WIZ_TOKEN_CACHE` | Moves the state directory, which is `~/.wiz` by default. |
+| `WIZ_PROFILE` | Selects a profile. The default profile uses `tokens.json` and a named profile uses `tokens-<profile>.json`. |
+| `WIZ_API_URL` | Sets the GraphQL endpoint. |
+| `WIZ_RATE_LIMIT_RPS` | Requests per second across all processes. The default is 2 and 0 turns the limiter off. |
+
+Go also reads `HOME`, `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`.
+
+Failures print one line on stderr and set an exit status from a fixed table. Examples are 3 for a refused document, 4 for missing authentication, 10 for invalid configuration and 70 for an internal error. The full table is in `internal/errors/errors.go`.
+
+## Security properties
+
+The gate is the part to read first. Everything else exists to keep a token and a query from going anywhere the gate did not approve.
+
+* The read-only gate parses each document with `gqlparser` and checks the parse tree. It rejects any document that contains a mutation or a subscription, a second operation, or an `operationName` that selects a different operation. It never decides from a substring search. It also refuses a few constructs where `gqlparser` reads more leniently than the GraphQL specification, for example a number directly followed by a name.
+* The gate caps documents at 256 KiB, 32 levels of nesting and 50,000 tokens. It serializes each accepted document once, and the bytes that were checked are the bytes that go on the wire.
+* No flag, option or environment variable accepts a token. The client reads and writes tokens only in the cache file.
+* Only one network package exists. It sends HTTPS POST requests to `auth.app.wiz.io` and to hosts under `app.wiz.io` with the path `/graphql`. It checks the URL again at the point of sending, so no caller can bypass the allowlist.
+* The HTTP client never follows a redirect. A 3xx response becomes a typed error and no second request goes out.
+* TLS verification stays on, with TLS 1.2 as the minimum and the system trust store. The client does not read `~/.netrc`. The `HTTPS_PROXY` and `NO_PROXY` variables work, and so do `SSL_CERT_FILE` and `SSL_CERT_DIR`.
+* The token cache, the lock files and the rate-limit state live in a directory created with mode 0700, and each file is created with mode 0600. The client opens them with `O_NOFOLLOW`, checks the owner and mode on the open descriptor, and replaces the cache atomically. A cache file that is a symlink, belongs to another user or is group-writable is refused.
+* Refresh is serialized with an in-process mutex and with `flock`, so two processes never spend the same rotating refresh token. After it takes the lock, the client reads the cache again.
+* Query and variable files are opened through an `os.Root` pinned on `<workspace>/reports/`. A symlink that leads outside that directory, or into the state directory, is refused. Swapping the directory for a symlink while a read runs cannot redirect it.
+* The JSON reader rejects duplicate keys, trailing data, invalid UTF-8 and excessive nesting. Output is ASCII-escaped, so a control character in a Wiz response never reaches your terminal.
+* Every external string in an error message is sanitized and length-capped. Tokens are never printed, logged or placed in an error.
+* At start-up the binary refuses to run if `GODEBUG` or `GOTRACEBACK` is set. It also turns core dumps off and recovers every panic into one `INTERNAL` line without a stack trace. A fatal runtime error such as a stack overflow still prints the runtime's own dump, and `internal/transport/fault_test.go` checks that no token appears in it.
+* The binary starts no goroutines, runs no subprocesses, and links nothing outside the Go standard library except the `gqlparser` parser packages.
+
+Repository tests enforce several of these properties. They scan the source for banned constructs, check the compiled dependency set, and run canary tokens through the whole binary to prove that none reaches stdout, stderr or any file other than the cache.
+
+## Bridge interface
+
+`wiz-graph-client bridge <op>` lets a script in any language use the binary without handling tokens. Each call is its own process. The request is JSON on stdin, the response is a JSON envelope on stdout, and the exit status comes from the same table as the other commands.
+
+| Op | Request | Response |
+|---|---|---|
+| `gql` | `{"protocol":1,"api_url":null,"query":"...","variables":null,"operation_name":null}` | `{"protocol":1,"ok":true,"data":{...}}` |
+| `api-url` | `{"protocol":1,"api_url":null}` | `{"protocol":1,"ok":true,"api_url":"https://..."}` |
+| `ensure-login` | none | Starts the device login only when stdin and stderr are terminals. Otherwise it fails with `AUTH_REQUIRED`. |
+| `version` | none | `{"protocol":1,"ok":true,"version":"...","revision":"..."}` |
+
+An `api_url` in a bridge request is validated but never stored. Use `login --api-url` to store one.
+
+## Verification
+
+```sh
+make verify      # go mod verify, module allowlist, tree check, toolchain minimum, environment guard
+make test        # go test ./...
+make fuzz        # fuzzes the gate, the strict JSON reader and the bridge decoder
+make static      # go vet, staticcheck, gosec and govulncheck
+make hash        # hash over the files listed in SECURITY-CRITICAL.txt
+```
+
+`make verify` fails when the build environment could swap code without changing `go.mod` or `go.sum`. Examples are a `go.work` file, a `vendor/` directory, `GOFLAGS=-mod=mod`, `GOFLAGS=-overlay`, a changed `GOROOT`, `GOTOOLCHAIN=local`, a disabled checksum database and any `GOPRIVATE` setting. The Makefile pins `GOPROXY=https://proxy.golang.org`, `GOWORK=off` and `GOFLAGS=-mod=readonly`.
+
+The module graph holds one runtime dependency, `github.com/vektah/gqlparser/v2`, from which the client uses only the `ast`, `gqlerror`, `lexer` and `parser` packages. `tools/repocheck` compares every `go.sum` line with a table of known hashes and rejects any other module, including look-alike paths.
+
+`SECURITY-CRITICAL.txt` lists the files that carry or enforce the properties above, including their tests, fixtures and fuzz corpora. `make hash` prints one sha256 over them, and a test fails when a source file under `cmd/`, `internal/` or `tools/` is missing from the list.
+
+`make static` fetches its tools with `go run <tool>@<version>`. The Makefile pins the versions, and `go.mod` does not list them.
+
+The semgrep rules in `semgrep/` run with `semgrep scan --config semgrep/wiz-graph-client-rules.yaml cmd internal tools`. `scripts/semgrep-selftest.sh` proves that each rule fires on the bad-code fixtures under `semgrep/testdata/`.
+
+The gate also has a differential test against `graphql-core`. `go test ./internal/gate -run TestDumpDifferentialCorpus` writes a corpus when `WIZ_DIFF_OUT` is set, and `scripts/differential-gate.py` compares the verdicts. Run `scripts/oracle-install.sh <venv directory>` first. It installs `graphql-core` with `uv` into a new virtual environment, using the hash pinned in `tools/oracle/requirements.txt`.
+
+## Reproducible release
+
+`make release` builds the binary in a container so that the same commit gives the same bytes on every machine. It needs Docker and a clean working tree.
+
+1. `scripts/release.sh` clones `HEAD` into a temporary directory. The build never sees your working tree, your caches or a `go.work` file above it.
+2. It starts the Chainguard Go image named by digest in `security/release-image.txt`. The container gets the clone read-only, an empty tmpfs for `HOME`, `GOPATH`, `GOMODCACHE` and `GOCACHE`, a fresh output directory, your uid instead of root, a read-only root file system, no capabilities and no new privileges.
+3. Inside the container, `scripts/release-inner.sh` downloads the modules from `proxy.golang.org` with the checksum database on, runs `make verify`, and builds with `-trimpath`, `-buildvcs=true`, `CGO_ENABLED=0` and an explicit `GOAMD64=v1`. It refuses a binary whose build information says `vcs.modified=true`.
+4. The script writes the binary to `bin/release/` and a record to `security/release-manifest.txt`. The record holds the image digest, the Go version, the commit, the critical-files hash, the hash of `go.sum`, the exact `go build` line and the sha256 of the binary. It contains no time, host name or user name.
+
+`make release-verify` rebuilds the commit named in the manifest in a new container and requires an identical manifest and binary. `make release-check` runs offline and checks that the manifest agrees with the image pin and with the current critical-files hash. `make install` copies the released binary to `~/.wiz/bin/wiz-graph-client`. It refuses to install a file whose sha256 differs from the manifest.
+
+The pinned image is `cgr.dev/chainguard/go:latest-dev`, taken by digest. The `-dev` variant is used because it contains `bash`, `git` and `make`. Chainguard signs its images with Sigstore. To check the pin, run `cosign verify --certificate-oidc-issuer https://issuer.enforce.dev --certificate-identity-regexp 'https://issuer.enforce.dev/.+' <image from security/release-image.txt>`. To move the pin to a newer digest, edit `security/release-image.txt`. Its Go version must equal the `toolchain` line in `go.mod`.
+
+## Layout
+
+```text
+cmd/wiz-graph-client/     entry point, the only place where an error code becomes an exit status
+internal/errors/          one error type, stable codes, exit-status table
+internal/sanitize/        control-character escaping and ASCII JSON
+internal/strictjson/      strict JSON reader
+internal/securefs/        private file handling, input files under the workspace root
+internal/config/          profiles, host allowlist, token character sets, start-up hardening, workspace root
+internal/netio/           the only code that touches the network
+internal/auth/            device flow, token cache, refresh
+internal/gate/            the read-only gate
+internal/transport/       retries, 429 handling, gateway detection, cross-process rate limit
+internal/bridge/          the bridge interface
+internal/version/         build identity
+internal/repocheck/       module allowlist, hash and release checks (not linked into the binary)
+internal/testutil/        fake Wiz server and CONNECT proxy for tests (not linked into the binary)
+tools/repocheck/          command-line front end of internal/repocheck
+tools/oracle/             pin for the differential test's graphql-core
+scripts/                  guard, release, semgrep and differential scripts, and their self-tests
+semgrep/                  repository rules and bad-code fixtures
+security/                 release image pin and release manifest
+testdata/                 gate cases, URL table, gateway cases, error messages
+docs/                     dependency inventory
+```
+
+## License
+
+Apache-2.0. See `LICENSE` and `NOTICE`.

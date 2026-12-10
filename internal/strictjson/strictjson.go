@@ -1,6 +1,8 @@
-// Package strictjson is the one strict JSON reader of the control: it rejects duplicate object keys, trailing data, invalid
+// SPDX-License-Identifier: Apache-2.0
+
+// Package strictjson is the one strict JSON reader: it rejects duplicate object keys, trailing data, invalid
 // UTF-8, and nesting deeper than a caller-chosen limit.  encoding/json accepts duplicate keys silently, so the check
-// walks json.Decoder tokens.  It is used for the bridge request (stdin) and for variables (the control fuzz target).
+// walks json.Decoder tokens.  It is used for the bridge request (stdin) and for variables, and is a fuzz target.
 //
 // Numbers are never decoded to float64: callers that need a value use json.Number, and callers that forward a
 // value use the compacted original text, so integers re-serialize verbatim.
@@ -26,7 +28,7 @@ var (
 )
 
 // ReadAll reads at most max bytes from r and fails with ErrTooLarge when there is more (the limit is enforced before
-// the whole input is held in memory, the control).
+// the whole input is held in memory).
 func ReadAll(r io.Reader, max int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, max+1))
 	if err != nil {

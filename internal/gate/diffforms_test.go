@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package gate
 
 import (
@@ -5,7 +7,7 @@ import (
 	"strings"
 )
 
-// Generator for the the fix forms (the control differential).  Used by TestDumpDifferentialCorpus when WIZ_DIFF_FORMS is set.
+// Generator for documents that vary the two constructs the gate refuses beyond the parser (fragment variable definitions, surrogate escapes).  Used by TestDumpDifferentialCorpus when WIZ_DIFF_FORMS is set.
 //
 // The escape pool is built from a backslash constant and hex strings, never from literal backslash-u sequences in the source:
 // an editor or tool that "helpfully" decodes a literal escape would silently turn the valid pairs into plain characters and

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -9,9 +11,9 @@ import (
 	"testing"
 )
 
-// the fix, the fix, the fix and the build-environment follow-up of the 2026-12-03 review.  Anything that makes the go command compile
-// different source than go.mod, go.sum and the control hash describe must fail here as well as in `make`, because a plain
-// `go test ./...` (CI, an IDE, a reader) never passes through the Makefile.
+// Anything that makes the go command compile
+// different source than go.mod, go.sum and the critical-files hash describe must fail here as well as in `make`, because a plain
+// `go test ./...` (CI, an IDE) never passes through the Makefile.
 
 // ---- go.work and vendor/ in the repository ---------------------------------------------------------------------------------
 
@@ -85,7 +87,7 @@ func TestUnlistedReportsEveryNonDataFileUnderTheCodeDirectories(t *testing.T) {
 	// data: testdata and __pycache__ directories, the .git directory, documentation outside the code directories
 	put("internal/x/testdata/fuzz/corpus1")
 	put("internal/x/testdata/evil.syso")
-	put("python/__pycache__/m.cpython-312.pyc")
+	put("tools/__pycache__/m.cpython-312.pyc")
 	put(".git/hooks/pre-commit")
 	put("docs/notes.md")
 	put("README.md")
@@ -93,7 +95,7 @@ func TestUnlistedReportsEveryNonDataFileUnderTheCodeDirectories(t *testing.T) {
 	// not bound, under a code directory: every one of these must be reported, whatever its extension
 	for _, rel := range []string{
 		"cmd/app/zz_evil.syso", "cmd/app/helper.s", "internal/x/x.go", "internal/x/x_test.go", "internal/x/x.c", "internal/x/notes.txt",
-		"internal/x/noextension", "python/bridge.py", "tools/gen/data.json", "internal/x/y.h",
+		"internal/x/noextension", "tools/gen/gen.py", "tools/gen/data.json", "internal/x/y.h",
 	} {
 		put(rel)
 	}
@@ -107,8 +109,8 @@ func TestUnlistedReportsEveryNonDataFileUnderTheCodeDirectories(t *testing.T) {
 	}
 	want := []string{
 		"cmd/app/helper.s", "cmd/app/zz_evil.syso", "docs/zz.syso", "hack.go", "internal/x/noextension", "internal/x/notes.txt",
-		"internal/x/x.c", "internal/x/x.go", "internal/x/x_test.go", "internal/x/y.h", "python/bridge.py",
-		"semgrep/fixture.s", "tools/gen/data.json",
+		"internal/x/x.c", "internal/x/x.go", "internal/x/x_test.go", "internal/x/y.h",
+		"semgrep/fixture.s", "tools/gen/data.json", "tools/gen/gen.py",
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("got\n %v\nwant\n %v", got, want)
@@ -286,7 +288,7 @@ func effectiveGoEnv(t *testing.T, dir string, env []string) (map[string]string, 
 func TestTheGoEnvironmentOfThisRunCannotSubstituteCode(t *testing.T) {
 	eff, derived := effectiveGoEnv(t, root(), os.Environ())
 	if bad := BuildEnvProblems(eff, derived); len(bad) > 0 {
-		t.Fatalf("this `go test` run would compile code that go.mod, go.sum and the control hash do not describe:\n  %s", strings.Join(bad, "\n  "))
+		t.Fatalf("this `go test` run would compile code that go.mod, go.sum and the critical-files hash do not describe:\n  %s", strings.Join(bad, "\n  "))
 	}
 }
 
@@ -305,7 +307,7 @@ func TestTheRealGoCommandReportsTheSettingsTheSeededNegativesUse(t *testing.T) {
 		t.Fatalf("control case refused: %v", bad)
 	}
 
-	// a go.work in a PARENT directory of the working directory (the case the fix c)
+	// a go.work in a PARENT directory of the working directory
 	ws := t.TempDir()
 	sub := filepath.Join(ws, "repo")
 	if err := os.MkdirAll(sub, 0o755); err != nil {

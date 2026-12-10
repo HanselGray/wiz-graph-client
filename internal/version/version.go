@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package version carries the build identity.  Version is set at link time:
 //
 //	-ldflags "-X github.com/HanselGray/wiz-graph-ql-client/internal/version.Version=<git describe>"

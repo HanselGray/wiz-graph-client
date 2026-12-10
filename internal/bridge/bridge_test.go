@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package bridge
 
 import (
@@ -39,10 +41,10 @@ func newRig(t *testing.T) *rig {
 	return &rig{t: t, h: h, f: testutil.Default, deadline: 20 * time.Second}
 }
 
-func (r *rig) run(op, stdin string, args ...string) result {
+func (r *rig) run(op, stdin string) result {
 	var out, errb bytes.Buffer
 	h := &Handler{Stdin: strings.NewReader(stdin), Stdout: &out, Stderr: &errb, Deadline: r.deadline}
-	st := h.Run(op, args)
+	st := h.Run(op)
 	return result{st, out.String(), errb.String()}
 }
 
@@ -96,7 +98,7 @@ func gqlReq(query string, extra string) string {
 func TestGQLSuccessReturnsDataInAnASCIIEnvelope(t *testing.T) {
 	r := newRig(t)
 	r.f.Handle(func(w http.ResponseWriter, q *http.Request) {
-		testutil.JSON(w, 200, map[string]any{"data": map[string]any{"name": "tieng Viet é", "ctl": "\x1b[31m\u2028", "n": json.Number("12345678901234567890")}})
+		testutil.JSON(w, 200, map[string]any{"data": map[string]any{"name": "naïve é", "ctl": "\x1b[31m\u2028", "n": json.Number("12345678901234567890")}})
 	})
 	res := r.run("gql", gqlReq("query { a }", `,"variables":{"first":10}`))
 	if res.status != 0 || res.stderr != "" {
@@ -109,7 +111,7 @@ func TestGQLSuccessReturnsDataInAnASCIIEnvelope(t *testing.T) {
 	var data map[string]any
 	d := json.NewDecoder(bytes.NewReader(e.Data))
 	d.UseNumber()
-	if err := d.Decode(&data); err != nil || data["name"] != "tieng Viet é" || data["ctl"] != "\x1b[31m\u2028" || data["n"].(json.Number).String() != "12345678901234567890" {
+	if err := d.Decode(&data); err != nil || data["name"] != "naïve é" || data["ctl"] != "\x1b[31m\u2028" || data["n"].(json.Number).String() != "12345678901234567890" {
 		t.Fatalf("%v %v", data, err)
 	}
 	reqs := r.f.Requests()
@@ -164,7 +166,7 @@ func TestGQLMutationIsRefusedAndNothingIsSent(t *testing.T) {
 	if len(r.f.Requests()) != 0 {
 		t.Fatalf("%d requests left the process", len(r.f.Requests()))
 	}
-	// the message carries the old word the shim test looks for
+	// the message carries the word "not allowed"
 	e := r.run("gql", gqlReq("mutation { x }", "")).fail(t, wizerr.ReadOnlyRefused)
 	if !strings.Contains(e.Error.Message, "not allowed") {
 		t.Fatal(e.Error.Message)
@@ -172,7 +174,7 @@ func TestGQLMutationIsRefusedAndNothingIsSent(t *testing.T) {
 }
 
 func TestGQLErrorsMapToTheFixtureEnvelopes(t *testing.T) {
-	old := testutil.OldCases(t)
+	fixture := testutil.ErrorCases(t)
 	r := newRig(t)
 	cases := []struct {
 		id      string
@@ -199,7 +201,7 @@ func TestGQLErrorsMapToTheFixtureEnvelopes(t *testing.T) {
 		r.f.Reset()
 		r.f.Handle(c.handler)
 		e := r.run("gql", gqlReq("query { a }", "")).fail(t, c.code)
-		want := old[c.id].Error
+		want := fixture[c.id].Error
 		if e.Error.Message != want.Message {
 			t.Errorf("%s message:\n got %q\nwant %q", c.id, e.Error.Message, want.Message)
 		}
@@ -217,12 +219,12 @@ func TestAuthRequiredEnvelopesCarryTheKind(t *testing.T) {
 	r := newRig(t)
 	_ = os.Remove(r.h.Cache)
 	e := r.run("gql", gqlReq("{ a }", "")).fail(t, wizerr.AuthRequired)
-	if e.Error.Detail["kind"] != "not_authenticated" || e.Error.Message != testutil.OldCases(t)["auth.not_authenticated"].Error.Message {
+	if e.Error.Detail["kind"] != "not_authenticated" || e.Error.Message != testutil.ErrorCases(t)["auth.not_authenticated"].Error.Message {
 		t.Fatalf("%+v", e.Error)
 	}
 	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "client_id": "c"})
 	e = r.run("gql", gqlReq("{ a }", "")).fail(t, wizerr.AuthRequired)
-	if e.Error.Detail["kind"] != "no_refresh_token" || e.Error.Message != testutil.OldCases(t)["auth.no_refresh_token"].Error.Message {
+	if e.Error.Detail["kind"] != "no_refresh_token" || e.Error.Message != testutil.ErrorCases(t)["auth.no_refresh_token"].Error.Message {
 		t.Fatalf("%+v", e.Error)
 	}
 	// the refresh happens inside the binary and a gateway answer to it is a GATEWAY_BLOCK with where=refresh
@@ -233,7 +235,7 @@ func TestAuthRequiredEnvelopesCarryTheKind(t *testing.T) {
 		w.WriteHeader(403)
 	})
 	e = r.run("gql", gqlReq("{ a }", "")).fail(t, wizerr.GatewayBlock)
-	want := testutil.OldCases(t)["gateway.refresh"].Error
+	want := testutil.ErrorCases(t)["gateway.refresh"].Error
 	if e.Error.Message != want.Message || e.Error.Detail["where"] != "refresh" {
 		t.Fatalf("%+v", e.Error)
 	}
@@ -245,7 +247,7 @@ func TestAuthRequiredEnvelopesCarryTheKind(t *testing.T) {
 		_, _ = w.Write([]byte("Unauthorized"))
 	})
 	e = r.run("gql", gqlReq("{ a }", "")).fail(t, wizerr.AuthRequired)
-	if e.Error.Message != testutil.OldCases(t)["auth.refresh_failed"].Error.Message {
+	if e.Error.Message != testutil.ErrorCases(t)["auth.refresh_failed"].Error.Message {
 		t.Fatalf("%+v", e.Error)
 	}
 }
@@ -256,7 +258,7 @@ func TestTheDeadlineEndsTheCallAsDEADLINE(t *testing.T) {
 	var out, errb bytes.Buffer
 	h := &Handler{Stdin: strings.NewReader(gqlReq("{ a }", "")), Stdout: &out, Stderr: &errb, Deadline: 300 * time.Millisecond}
 	start := time.Now()
-	st := h.Run("gql", nil)
+	st := h.Run("gql")
 	if time.Since(start) > 3*time.Second {
 		t.Fatalf("took %v", time.Since(start))
 	}
@@ -265,7 +267,7 @@ func TestTheDeadlineEndsTheCallAsDEADLINE(t *testing.T) {
 	}
 }
 
-// ---- request decoding (the control reader, the control fuzz target) ----------------------------------------------------------------------------
+// ---- request decoding (strict reader, fuzz target) ----------------------------------------------------------------------------
 func TestDecoderRejects(t *testing.T) {
 	r := newRig(t)
 	deep := `{"protocol":1,"query":"{ a }","variables":` + strings.Repeat(`{"a":`, 17) + "1" + strings.Repeat("}", 17) + "}"
@@ -411,7 +413,7 @@ func TestAPIURLOp(t *testing.T) {
 	}
 	_ = os.Remove(r.h.Cache)
 	e := r.run("api-url", `{"protocol":1}`).fail(t, wizerr.ConfigInvalid)
-	if e.Error.Message != testutil.OldCases(t)["config.no_api_url"].Error.Message || e.Error.Detail["kind"] != "no_api_url" {
+	if e.Error.Message != testutil.ErrorCases(t)["config.no_api_url"].Error.Message || e.Error.Detail["kind"] != "no_api_url" {
 		t.Fatalf("%+v", e.Error)
 	}
 	r.run("api-url", `{"protocol":1,"query":"x"}`).fail(t, wizerr.Usage)
@@ -422,42 +424,25 @@ func TestAPIURLOp(t *testing.T) {
 	}
 }
 
-func TestVersionOpReportsTheEmbeddedPinsOfTheThreeBridgeFiles(t *testing.T) {
+func TestVersionOpReportsProtocolVersionAndRevision(t *testing.T) {
 	r := newRig(t)
 	res := r.run("version", "")
 	var v map[string]any
 	if err := json.Unmarshal([]byte(res.stdout), &v); err != nil || res.status != 0 {
 		t.Fatalf("%v %q", err, res.stdout)
 	}
-	pins, err := EmbeddedPins()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v["bridge_sha256"] != pins[0].SHA256 || v["protocol"].(float64) != 1 || v["ok"] != true || v["version"] == "" || v["revision"] == "" {
+	if v["protocol"].(float64) != 1 || v["ok"] != true || v["version"] == "" || v["revision"] == "" {
 		t.Fatalf("%v", v)
 	}
-	got, ok := v["bridge_pins"].(map[string]any)
-	if !ok || len(got) != 3 {
-		t.Fatalf("bridge_pins must be an object of the three bridge files: %v", v["bridge_pins"])
-	}
-	for _, p := range pins[:3] {
-		if got[p.Path] != p.SHA256 {
-			t.Fatalf("%s: %v != %s", p.Path, got[p.Path], p.SHA256)
-		}
-	}
-	if _, has := got["tests/testdata/old-exit-messages.json"]; has {
-		t.Fatal("the fixture pin is not a bridge file and is not reported in bridge_pins")
+	if len(v) != 4 {
+		t.Fatalf("the version envelope has exactly protocol, ok, version and revision: %v", v)
 	}
 }
 
-func TestThereIsNoInstallOpAndTheBinaryWritesNoBridgeFile(t *testing.T) {
+func TestThereIsNoInstallOpAndTheBinaryWritesNoFile(t *testing.T) {
 	r := newRig(t)
-	dest := t.TempDir()
-	_ = os.Chmod(dest, 0o755)
-	r.run("install", "", "--dest", dest).fail(t, wizerr.Usage) // deleted with python/: an unknown op
-	if entries, _ := os.ReadDir(dest); len(entries) != 0 {
-		t.Fatalf("the destination was written: %v", entries)
-	}
+	r.run("install", "").fail(t, wizerr.Usage) // an unknown op
+	r.run("verify", "").fail(t, wizerr.Usage)
 }
 
 func TestEnsureLoginWithoutATerminalNeverStartsADeviceLogin(t *testing.T) {
@@ -488,7 +473,7 @@ func TestUnknownOpAndNoTokenOnAnyOp(t *testing.T) {
 	}
 }
 
-// canary suite over the bridge streams
+// Canary suite over the bridge streams
 func TestCanaryTokensNeverReachTheBridgeStreams(t *testing.T) {
 	r := newRig(t)
 	r.deadline = 500 * time.Millisecond // the network-failure scenario would otherwise retry with real backoff

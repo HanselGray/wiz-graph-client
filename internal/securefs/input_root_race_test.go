@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package securefs
 
 import (
@@ -12,11 +14,11 @@ import (
 	wizerr "github.com/HanselGray/wiz-graph-ql-client/internal/errors"
 )
 
-// the fix (the review re-review part 3): the control root used to be resolved early and opened later BY PATH, so renaming <workspace>/reports
+// The input root used to be resolved early and opened later BY PATH, so renaming <workspace>/reports
 // away and putting a symlink to another directory in its place, between the two, made the read come from that other
 // directory.  The root is now opened once and pinned; every read goes through the handle.
 
-// The model is the reader's race_root.py: a loop of four renames swaps reports for a symlink to a directory outside it,
+// The model: a loop of four renames swaps reports for a symlink to a directory outside it,
 // while ReadInputFile runs.  No read may ever return the outside file's content.
 func TestSwappingTheRootMidReadNeverReadsOutsideIt(t *testing.T) {
 	ws := t.TempDir()
@@ -106,7 +108,7 @@ func TestOpenPinnedRootRefusesAnySymlinkInThePath(t *testing.T) {
 		r.Close()
 		t.Error("a symlink as the root must be refused")
 	}
-	// an ancestor is a symlink (the workspace replaced by a link, the fix)
+	// an ancestor is a symlink (the workspace replaced by a link)
 	if r, err := openPinnedRoot(filepath.Join(link, "marker")); err == nil {
 		r.Close()
 		t.Error("a symlinked ancestor must be refused")

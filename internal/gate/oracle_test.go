@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package gate
 
 import (
@@ -6,10 +8,10 @@ import (
 	"strings"
 )
 
-// A Go port of the the baseline hand-written gate: a lexer plus a
+// An independent, hand-written reference gate: a lexer plus a
 // bracket-and-definition state machine, with the top-level definition decided from the FIRST token of each definition.
 // It is the in-process oracle for the fuzz target and for the unit differential test.  It is deliberately a
-// different design from the Go gate under test: it never builds an AST.  The real baseline gate is exercised separately
+// different design from the gate under test: it never builds an AST.  graphql-core is used as a second oracle
 // by scripts/differential-gate.py over a generated corpus.
 
 type pyTok struct{ kind, text string }

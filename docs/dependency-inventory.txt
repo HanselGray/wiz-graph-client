@@ -1,0 +1,34 @@
+# Dependency inventory, generated 2026-12-10 with go1.27.5
+# go list -m all (module graph; only the packages named below are compiled into the binary)
+github.com/HanselGray/wiz-graph-ql-client
+github.com/agnivade/levenshtein v1.2.2
+github.com/stretchr/testify v1.12.1
+github.com/vektah/gqlparser/v2 v2.5.64
+go.yaml.in/yaml/v3 v3.0.5
+
+# go list -deps ./cmd/wiz-graph-client, packages outside the standard library and outside this module (the compiled set)
+github.com/vektah/gqlparser/v2/ast
+github.com/vektah/gqlparser/v2/gqlerror
+github.com/vektah/gqlparser/v2/lexer
+github.com/vektah/gqlparser/v2/parser
+
+# Licences of the compiled set
+# github.com/vektah/gqlparser/v2    MIT
+# Go standard library and the golang.org/x packages vendored into it    BSD-3-Clause
+# The other modules in the graph (levenshtein MIT, testify MIT, yaml MIT and Apache-2.0) are not compiled into the binary.
+# None of them is copyleft, so all are compatible with this project's Apache-2.0 licence.
+
+# go mod verify
+all modules verified
+
+# go.sum (tools/repocheck checks every line against a table of known hashes)
+github.com/agnivade/levenshtein v1.2.2 h1:fI8RgiztYX1Nn5pBHHqQ9EMCCklhrmXqPRIedFmx5M4=
+github.com/agnivade/levenshtein v1.2.2/go.mod h1:QVVI16kDrtSuwcpd0p1+xMC6Z/VfhtCyDIjcwga4/DU=
+github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
+github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
+github.com/vektah/gqlparser/v2 v2.5.64 h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa88Mkk0=
+github.com/vektah/gqlparser/v2 v2.5.64/go.mod h1:nILRSUbsWDTuf8hSmAgFxuYh0SaMZdkvl6JSEbkJX8g=
+go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
+go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
+
+# go.yaml.in/yaml/v3 v3.0.5 is selected by the module graph and is not compiled. Its go.mod hash equals that of v3.0.6.

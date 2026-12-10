@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package config holds the constants, limits, profile names, cache paths and the API host allowlist.
 //
 // This is the one place that decides where a credential may be sent and where it may be stored.
-// Extending the host allowlist is a code change under the review gate, never a flag or an environment variable.
+// Extending the host allowlist is a code change, never a flag or an environment variable.
 //
 // Environment variables read here (all optional):
 //
@@ -35,7 +37,7 @@ const (
 	RefreshURL = AuthBase + "/api/token/device/refresh"
 )
 
-// Transport behaviour carried over from wrapper.gql.
+// Transport behaviour.
 const (
 	GQLMaxAttempts    = 10
 	GQLTimeout        = 90 * time.Second
@@ -46,7 +48,7 @@ const (
 	PollIntervalMin   = 1  // device-flow polling bounds in seconds
 	PollIntervalMax   = 60
 	LockTimeout       = 120 * time.Second
-	// CallDeadline is the overall per-call deadline of a bridge call (3.5): 10 attempts x 90 s, plus backoff capped at
+	// CallDeadline is the overall per-call deadline of a bridge call: 10 attempts x 90 s, plus backoff capped at
 	// 30 s per wait (270 s), plus the 120 s lock wait, plus margin.
 	CallDeadline = 1320 * time.Second
 )
@@ -78,7 +80,7 @@ const label = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
 // match.  Applied with a full match on an ASCII-only string.
 var apiURLRE = regexp.MustCompile(`\Ahttps://(` + label + `(?:\.` + label + `)*)(?::443)?(/graphql)?\z`)
 
-// ValidateAPIURL returns the normalized https://<host>/graphql or a CONFIG_INVALID error (hard error, the control).  The
+// ValidateAPIURL returns the normalized https://<host>/graphql or a CONFIG_INVALID error (a hard error).  The
 // caller must not catch the error and try another source.  allowMissingPath is for values derived from a JWT claim,
 // which may carry only a host.
 func ValidateAPIURL(url string, allowMissingPath bool) (string, error) {
@@ -165,7 +167,7 @@ func DefaultCachePath() (string, error) {
 	return expandHome(raw)
 }
 
-// CachePath: the default profile uses the old flat file (WIZ_TOKEN_CACHE honoured); a named profile x uses
+// CachePath: the default profile uses the flat file (WIZ_TOKEN_CACHE honoured); a named profile x uses
 // tokens-x.json in the same directory.  The name is validated first.
 func CachePath(profile string) (string, error) {
 	profile, err := ValidateProfile(profile)
@@ -183,7 +185,7 @@ func CachePath(profile string) (string, error) {
 }
 
 // StateDir is the directory that holds the token cache of the default profile: ~/.wiz unless WIZ_TOKEN_CACHE moves it.
-// The lock files, the rate-limit state and config.json live beside the cache, so they inherit the control checks.
+// The lock files, the rate-limit state and config.json live beside the cache, so they inherit the private-file checks.
 func StateDir() (string, error) {
 	base, err := DefaultCachePath()
 	if err != nil {
@@ -192,7 +194,7 @@ func StateDir() (string, error) {
 	return filepath.Dir(base), nil
 }
 
-// RateStatePath is the cross-process rate-limit state file of a profile (3.2).
+// RateStatePath is the cross-process rate-limit state file of a profile.
 func RateStatePath(profile string) (string, error) {
 	profile, err := ValidateProfile(profile)
 	if err != nil {

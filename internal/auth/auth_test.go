@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package auth
 
 import (
@@ -59,7 +61,7 @@ func (e *env) refreshServer(counter *int32, mark string) {
 		if r.URL.Path == "/api/token/device/refresh" {
 			n := atomic.AddInt32(counter, 1)
 			time.Sleep(5 * time.Millisecond)
-			testutil.JSON(w, 200, map[string]any{"access_token": testutil.FreshJWT(mark + strconv.Itoa(int(n))), "refresh_token": "R" + strconv.Itoa(int(n))})
+			testutil.JSON(w, 200, map[string]any{"access_token": testutil.FreshJWT(mark + strconv.Itoa(int(n))), "refresh_token": "RT" + strconv.Itoa(int(n))})
 			return
 		}
 		testutil.JSON(w, 404, map[string]any{})
@@ -75,8 +77,8 @@ func wantCode(t *testing.T, err error, code wizerr.Code, kind string) *wizerr.Er
 	return e
 }
 
-// ---- cache format (the control, compatibility) ------------------------------------------------------------------------------------
-func TestReadsTheOldFlatFormat(t *testing.T) {
+// ---- cache format ------------------------------------------------------------------------------------
+func TestReadsTheFlatCacheFormat(t *testing.T) {
 	e := setup(t)
 	e.h.WriteCache(t, map[string]any{"access_token": "A", "refresh_token": "R", "client_id": "C", "api_url": good, "extra": 1})
 	m, err := e.auth(t).LoadCache()
@@ -253,7 +255,7 @@ func TestRefreshFailuresAreTyped(t *testing.T) {
 		_, _ = w.Write([]byte("Unauthorized"))
 	}, expired)
 	wantCode(t, err, wizerr.AuthRequired, "refresh_failed")
-	// the corporate gateway
+	// a web gateway
 	err = run(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Via", "1.1 proxy")
@@ -291,7 +293,7 @@ func TestRefreshFailuresAreTyped(t *testing.T) {
 	}
 }
 
-// F1: nothing malformed is ever sent, stored or echoed.
+// nothing malformed is ever sent, stored or echoed.
 func TestMalformedTokensAreNeverSentStoredOrEchoed(t *testing.T) {
 	e := setup(t)
 	canary := "CANARY-REFRESH-TOKEN"
@@ -337,7 +339,7 @@ func TestMalformedTokensAreNeverSentStoredOrEchoed(t *testing.T) {
 	}
 }
 
-// ----  refresh race ----------------------------------------------------------------------------------------------------------
+// ---- refresh race ----------------------------------------------------------------------------------------------------------
 func TestEightGoroutinesOneExpiredTokenExactlyOneRefresh(t *testing.T) {
 	e := setup(t)
 	var n int32
@@ -793,12 +795,12 @@ func TestLoginGatewayBlockAndHTTPFailures(t *testing.T) {
 	a := e.auth(t)
 	e.f.Handle(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Header().Set("Via", "1.1 proxy")
+		w.Header().Set("Via", "1.1 blockproxy")
 		w.WriteHeader(403)
 	})
 	err := a.Login(context.Background(), LoginOptions{})
 	ee := wantCode(t, err, wizerr.GatewayBlock, "")
-	if ee.Detail["where"] != "login" || !strings.Contains(ee.Message, "proxy") {
+	if ee.Detail["where"] != "login" || !strings.Contains(ee.Message, "blockproxy") {
 		t.Fatalf("%+v", ee)
 	}
 	e.f.Handle(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })
@@ -815,7 +817,7 @@ func TestLoginGatewayBlockAndHTTPFailures(t *testing.T) {
 	wantCode(t, a.Login(context.Background(), LoginOptions{}), wizerr.HTTPError, "network")
 }
 
-// F12
+// The identity provider does not get to choose the polling interval.
 func TestLoginIntervalIsClamped(t *testing.T) {
 	for _, tc := range []struct {
 		interval any

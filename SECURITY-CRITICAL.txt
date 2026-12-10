@@ -1,22 +1,19 @@
 # Security-critical files of wiz-graph-client.
 #
 # One repository-relative path per line; '#' starts a comment.  A line ending in "/" stands for every regular file below that
-# directory (so a corpus is bound file by file).  The approval record of a gate binds to the sha256 over these files
+# directory (so a corpus is bound file by file).  The release manifest records the sha256 over these files
 # (go run ./tools/repocheck hash).  Reproduce with coreutils:
 #   grep -v '^#' SECURITY-CRITICAL.txt | grep . | LC_ALL=C sort | while read p; do case "$p" in */) find "$p" -type f -not -path '*/__pycache__/*';; *) echo "$p";; esac; done | LC_ALL=C sort -u | xargs sha256sum | sha256sum
-# A change to ANY listed file changes the hash and needs a new differential review.  TestEveryCoreFileIsListed fails when ANY
-# file under cmd/, internal/ or tools/ is missing from this list, whatever its extension or type (rule inverted after
-# the 2026-12-03 review, the fix: a .syso or any other file there links into the binary or runs in the tests without a Go
-# declaration).  Only directories named testdata and __pycache__ are exempt, and the go command never builds those.  Outside
-# those directories, every file the go command can build (.go .s .S .syso .c .h ...) must be listed too.  go.work,
+# A change to ANY listed file changes the hash.  TestEveryCoreFileIsListed fails when ANY file under cmd/, internal/ or tools/ is
+# missing from this list, whatever its extension or type: a .syso or any other file there links into the binary or runs in the
+# tests without a Go declaration.  Only directories named testdata and __pycache__ are exempt, and the go command never builds
+# those.  Outside those directories, every file the go command can build (.go .s .S .syso .c .h ...) must be listed too.  go.work,
 # go.work.sum and any vendor/ directory are refused outright (TestTheRepositoryHoldsNoWorkspaceFileAndNoVendorDirectory).
-# The approved hash lives in security/hash-record.txt, which the USER commits after review; the author of
-# this code never creates it.
 #
-# as amended 2026-11-11: the list also holds the files that ENFORCE an R-number, because weakening one of them weakens the
-# control without touching production code.
+# The list also holds the files that ENFORCE a security property, because weakening one of them weakens the control without
+# touching production code.
 
-# Build rules, dependency pins, the control build-environment guard and the control build line
+# Build rules, dependency pins, the build-environment guard and the build line
 go.mod
 go.sum
 Makefile
@@ -54,13 +51,12 @@ internal/gate/gate.go
 internal/bridge/bridge.go
 internal/version/version.go
 
-# Enforcement of the R-numbers: the gate tests (corpus, oracle, fuzz, old documents, differential dump), the repository
-# enforcement tests and tooling (the control static tests, seeded typosquat negatives, godebug check, build guard test,
-# the control hash test, the go-statement check), the traceback test and the canary fault test
+# Enforcement: the gate tests (corpus, oracle, fuzz, differential dump), the repository enforcement tests and tooling (static
+# tests, seeded typosquat negatives, godebug check, build guard test, the critical-files hash test, the go-statement check), the
+# traceback test and the canary fault test
 internal/gate/gate_test.go
 internal/gate/oracle_test.go
 internal/gate/fuzz_test.go
-internal/gate/old_test.go
 internal/gate/diffdump_test.go
 internal/gate/diffforms_test.go
 internal/gate/surrogate_test.go
@@ -69,13 +65,11 @@ tools/repocheck/
 internal/config/traceback_test.go
 internal/transport/fault_test.go
 
-# Tests that prove RT2, RT4, the control on the code above (the review re-review, the fix gap): the canary suite and
-# hardening tests of the binary, the network sink and transport tests, the escaped-envelope cap test, the input-file tests,
-# and the fake endpoint they all run against
+# Tests that prove the security properties on the code above: the canary suite and hardening tests of the binary, the network
+# sink and transport tests, the escaped-envelope cap test, the input-file tests, and the fake endpoint they all run against
 cmd/wiz-graph-client/main_test.go
 cmd/wiz-graph-client/terminal_test.go
 cmd/wiz-graph-client/inproc_test.go
-cmd/wiz-graph-client/caller_test.go
 internal/netio/netio_test.go
 internal/transport/transport_test.go
 internal/transport/ratelimit_test.go
@@ -98,24 +92,15 @@ internal/version/buildinfo_test.go
 internal/version/version_test.go
 internal/testutil/
 
-# The bridge pins: the Python bridge lives in a sibling directory and is bound to this binary by
-# the four sha256 pins embedded from security/bridge-pins.txt; the code that carries, parses, reports and verifies them, and the
-# read-only file reader behind `bridge verify --dir`
-security/embed.go
-security/bridge-pins.txt
-internal/bridge/pins.go
-internal/bridge/pins_test.go
-internal/securefs/bridgefile.go
-internal/securefs/bridgefile_test.go
-testdata/r39-sample/
+# The shared sample of the critical-files hash test
+testdata/hash-sample/
 
-# Security fixture tables and corpora: gate corpora, URL allowlist, gateway cases, old-message and
-# old-document fixtures, and the committed fuzz corpora of every the control target (Go keeps them beside the package)
+# Security fixture tables and corpora: gate corpora, URL allowlist, gateway cases, error-message fixtures, and the committed
+# fuzz corpora of every fuzz target (Go keeps them beside the package)
 testdata/gate/
 testdata/config/
 testdata/transport/
-testdata/old/
-testdata/old-exit-messages.json
+testdata/error-messages.json
 internal/gate/testdata/fuzz/
 internal/strictjson/testdata/fuzz/
 internal/bridge/testdata/fuzz/

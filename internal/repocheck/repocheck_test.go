@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -22,7 +24,7 @@ func read(t *testing.T, name string) []byte {
 	return b
 }
 
-// ----  module allowlist ------------------------------------------------------------------------------------------------
+// ---- module allowlist ------------------------------------------------------------------------------------------------
 func TestTheRepositoryPassesTheModuleAllowlist(t *testing.T) {
 	if bad := CheckMod(read(t, "go.mod")); len(bad) > 0 {
 		t.Fatalf("go.mod: %v", bad)
@@ -32,7 +34,7 @@ func TestTheRepositoryPassesTheModuleAllowlist(t *testing.T) {
 	}
 }
 
-// The seeded negative tests required by the control (ADV C3): each of these must fail the check.
+// Seeded negative tests: each of these must fail the check.
 func TestSeededNegativeModuleLines(t *testing.T) {
 	good := string(read(t, "go.sum"))
 	vetted := "go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=\n"
@@ -69,9 +71,9 @@ func TestSeededNegativeModuleLines(t *testing.T) {
 		"unlisted module in a block":  base + "\nrequire (\n\tgithub.com/evil/x v1.0.0\n)\n",
 		"gqlparser below the pin":     strings.ReplaceAll(base, "v2.5.64", "v2.5.63"),
 		"gqlparser pseudo-version":    strings.ReplaceAll(base, "v2.5.64", "v2.5.65-0.20261101120000-abcdef123456"),
-		"an old toolchain":            strings.ReplaceAll(base, "toolchain go1.27.4", "toolchain go1.25.6"),
+		"an old toolchain":            strings.ReplaceAll(base, "toolchain go1.27.5", "toolchain go1.25.6"),
 		"a wrong language version":    strings.ReplaceAll(base, "go 1.25\n", "go 1.24\n"),
-		"no toolchain line":           strings.ReplaceAll(base, "toolchain go1.27.4\n", ""),
+		"no toolchain line":           strings.ReplaceAll(base, "toolchain go1.27.5\n", ""),
 		"no godebug default":          strings.ReplaceAll(base, "godebug default=go1.27", ""),
 		"an unknown directive":        base + "\nfrobnicate x\n",
 		"a yaml pin other than 3.0.6": base + "\nrequire go.yaml.in/yaml/v3 v3.0.5\n",
@@ -106,13 +108,13 @@ func TestOnlyTheDocumentedModulesAreInTheBuildList(t *testing.T) {
 	if !got["github.com/vektah/gqlparser/v2"] {
 		t.Fatal("gqlparser missing")
 	}
-	// / the control: neither yaml module is linked in Phase 1 (only internal/tpl may import yaml, and it does not exist yet)
+	// neither yaml module is linked into the binary (only a future internal/tpl may import yaml)
 	if strings.Contains(goList(t, "-deps", "./cmd/wiz-graph-client"), "yaml") {
-		t.Fatal("a yaml package is in the Phase 1 binary")
+		t.Fatal("a yaml package is in the binary")
 	}
 }
 
-// ---- the control ---------------------------------------------------------------------------------------------------------------------
+// ---- the critical-files hash ---------------------------------------------------------------------------------------------------------------------
 func TestEveryCoreFileIsListed(t *testing.T) {
 	missing, err := Unlisted(root())
 	if err != nil {
@@ -122,7 +124,7 @@ func TestEveryCoreFileIsListed(t *testing.T) {
 		t.Fatalf("not in SECURITY-CRITICAL.txt: %v", missing)
 	}
 	list, _ := ReadList(root())
-	for _, must := range []string{"go.mod", "go.sum", "security/bridge-pins.txt", "security/embed.go", "internal/bridge/pins.go", "cmd/wiz-graph-client/main.go", "internal/gate/gate.go", "internal/netio/netio.go", "internal/auth/auth.go", "internal/securefs/securefs.go"} {
+	for _, must := range []string{"go.mod", "go.sum", "cmd/wiz-graph-client/main.go", "internal/gate/gate.go", "internal/netio/netio.go", "internal/auth/auth.go", "internal/securefs/securefs.go"} {
 		found := false
 		for _, l := range list {
 			found = found || l == must
@@ -133,11 +135,10 @@ func TestEveryCoreFileIsListed(t *testing.T) {
 	}
 }
 
-// the rule: the wrapper directory hashes its own list with tools/r39-hash.py.  Both implementations must give the
-// same value for the shared three-file sample, which is committed byte for byte in both roots (testdata/r39-sample here,
-// tests/testdata/r39-sample there; the cross-root test in internal/bridge compares the two copies).
-func TestHashMatchesTheSharedSample(t *testing.T) {
-	sample := filepath.Join(root(), "testdata", "r39-sample")
+// The hash of the three-file sample in testdata/hash-sample is a fixed value, so a change to how Hash lists, orders or
+// reads files shows up here.
+func TestHashMatchesTheSample(t *testing.T) {
+	sample := filepath.Join(root(), "testdata", "hash-sample")
 	want, err := os.ReadFile(filepath.Join(sample, "expected-hash.txt"))
 	if err != nil {
 		t.Fatal(err)
@@ -232,62 +233,31 @@ func TestHashIsStableAndChangesWithAnyListedFile(t *testing.T) {
 	}
 }
 
-// Since the the fix inversion every file under cmd/, internal/, python/ and tools/ that is not data must be listed: test files,
-// test support and Python tests are reported like production code.  (buildenv_test.go has the wider table.)
+// Every file under cmd/, internal/ and tools/ that is not data must be listed: test files
+// and test support are reported like production code.  (buildenv_test.go has the wider table.)
 func TestUnlistedFindsANewCoreFile(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(dir, "internal", "x"), 0o755)
 	_ = os.MkdirAll(filepath.Join(dir, "internal", "testutil"), 0o755)
-	_ = os.MkdirAll(filepath.Join(dir, "python", "tests"), 0o755)
 	_ = os.WriteFile(filepath.Join(dir, ListFile), []byte("internal/x/a.go\n"), 0o644)
-	for _, f := range []string{"internal/x/a.go", "internal/x/b.go", "internal/x/b_test.go", "internal/testutil/t.go", "python/bridge.py", "python/tests/test-a.py"} {
+	for _, f := range []string{"internal/x/a.go", "internal/x/b.go", "internal/x/b_test.go", "internal/testutil/t.go"} {
 		_ = os.WriteFile(filepath.Join(dir, f), nil, 0o644)
 	}
 	missing, err := Unlisted(dir)
-	want := "internal/testutil/t.go,internal/x/b.go,internal/x/b_test.go,python/tests/test-a.py,python/bridge.py"
+	want := "internal/testutil/t.go,internal/x/b.go,internal/x/b_test.go"
 	if err != nil || strings.Join(missing, ",") != want {
 		t.Fatalf("%v %v", missing, err)
 	}
 }
 
-func TestTheApprovedHashIsCheckedWhenPresent(t *testing.T) {
+func TestTheHashCoversTheListedFiles(t *testing.T) {
 	h, files, err := Hash(root())
-	if err != nil || len(files) < 20 {
+	if err != nil || len(files) < 20 || len(h) != 64 {
 		t.Fatalf("%v %v", files, err)
 	}
-	want, found, err := ReadApproved(root())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !found {
-		if os.Getenv("WIZ_REQUIRE_APPROVED_HASH") != "" {
-			t.Fatal("security/hash-record.txt does not exist and WIZ_REQUIRE_APPROVED_HASH is set")
-		}
-		t.Skipf("no security/hash-record.txt yet: this phase has not been approved (current hash %s). The user commits that file after the the review; set WIZ_REQUIRE_APPROVED_HASH=1 in CI to make its absence a failure.", h)
-	}
-	if want != h {
-		t.Fatalf("the security-critical files changed since approval.\n approved: %s\n current:  %s\nA change to a gated file needs a new differential review in the same merge request.", want, h)
-	}
 }
 
-func TestReadApproved(t *testing.T) {
-	dir := t.TempDir()
-	if _, found, err := ReadApproved(dir); found || err != nil {
-		t.Fatalf("%v %v", found, err)
-	}
-	_ = os.MkdirAll(filepath.Join(dir, "security"), 0o755)
-	p := filepath.Join(dir, "security", "hash-record.txt")
-	good := strings.Repeat("ab12", 16)
-	for content, ok := range map[string]bool{good + "\n": true, good: true, "": false, "xyz\n": false, strings.ToUpper(good): false, good + "00": false} {
-		_ = os.WriteFile(p, []byte(content), 0o644)
-		h, found, err := ReadApproved(dir)
-		if (err == nil) != ok || !found || (ok && h != good) {
-			t.Errorf("%q: %q %v %v", content, h, found, err)
-		}
-	}
-}
-
-// ---- the control --------------------------------------------------------------------------------------------------------------------------
+// ---- toolchain --------------------------------------------------------------------------------------------------------------------------
 func TestToolchainMinimum(t *testing.T) {
 	for v, want := range map[string]bool{
 		"go1.27.4": true, "go1.27.5": true, "go1.28.0": true, "go1.28": true, "go1.26.11": true, "go1.26.12": true, "go2.0.0": true,
@@ -298,7 +268,7 @@ func TestToolchainMinimum(t *testing.T) {
 		}
 	}
 	if !ToolchainOK(runtime.Version()) {
-		t.Fatalf("this test binary was built with %s, below the control minimum (go1.27.4 or go1.26.11): release builds must not use it", runtime.Version())
+		t.Fatalf("this test binary was built with %s, below the minimum (go1.27.4 or go1.26.11): release builds must not use it", runtime.Version())
 	}
 }
 

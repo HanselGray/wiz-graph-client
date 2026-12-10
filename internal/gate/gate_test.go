@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package gate
 
 import (
@@ -29,8 +31,8 @@ func mustRefuse(t *testing.T, doc string, op *string, want wizerr.Code) *wizerr.
 	return e
 }
 
-// the ported adversarial table.  Each row was decided by the the baseline gate; a row can override
-// the expectation for the Go gate and then says why.
+// The adversarial table.  Each row carries a baseline verdict; a row can override the expectation for
+// this gate (go_expect) and then says why in its note.
 func TestAdversarialTable(t *testing.T) {
 	cases := testutil.GateCases(t)
 	if len(cases) < 60 {
@@ -40,10 +42,10 @@ func TestAdversarialTable(t *testing.T) {
 	nAccept, nRefuse, overrides := 0, 0, 0
 	for _, c := range cases {
 		items[c.Item]++
-		if c.Expect != c.Python {
+		if c.Expect != c.Baseline {
 			overrides++
 			if c.Note == "" {
-				t.Errorf("%q overrides the Python verdict without a note", c.Label)
+				t.Errorf("%q overrides the baseline verdict without a note", c.Label)
 			}
 		}
 		if c.Expect == "accept" {
@@ -76,7 +78,7 @@ func TestAdversarialTable(t *testing.T) {
 	if nRefuse < 40 || nAccept < 30 {
 		t.Errorf("table balance: %d accept, %d refuse", nAccept, nRefuse)
 	}
-	t.Logf("table: %d cases (%d accept, %d refuse), %d Go overrides of the Python verdict", len(cases), nAccept, nRefuse, overrides)
+	t.Logf("table: %d cases (%d accept, %d refuse), %d overrides of the baseline verdict", len(cases), nAccept, nRefuse, overrides)
 }
 
 func TestRefusalMessagesAreSingleLineAndBounded(t *testing.T) {
@@ -88,7 +90,7 @@ func TestRefusalMessagesAreSingleLineAndBounded(t *testing.T) {
 	}
 	e := mustRefuse(t, "mutation { a }", nil, wizerr.ReadOnlyRefused)
 	if !strings.Contains(e.Message, "is not allowed") {
-		t.Errorf("old tests look for 'not allowed': %q", e.Message)
+		t.Errorf("callers look for 'not allowed': %q", e.Message)
 	}
 }
 
@@ -158,9 +160,9 @@ func TestBodyIsOneJSONObjectWithExactKeys(t *testing.T) {
 	}
 }
 
-// F3 by construction: the gated value is an immutable Go string and the body is built from that same value.
+// By construction: the gated value is an immutable Go string and the body is built from that same value.
 func TestGatedBytesAreTheBytesSent(t *testing.T) {
-	doc := `query { a(x: "tieng Viet é", y: "\u00e9") }`
+	doc := `query { a(x: "naïve café é", y: "\u00e9") }`
 	body, _, err := BuildRequestBody(doc, json.RawMessage(`{"v":"é","w":"\u0001"}`), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +219,7 @@ func TestBodyMarshalFailureIsARefusal(t *testing.T) {
 	}
 }
 
-// ----  limits, each at the limit and limit + 1 ---------------------------------------------------------------
+// ---- limits, each at the limit and limit + 1 ---------------------------------------------------------------
 func padDoc(total int) string {
 	base := "query { a } #"
 	return base + strings.Repeat("x", total-len(base))
@@ -403,12 +405,12 @@ func TestExtremeNestingNeverReachesTheRecursiveParser(t *testing.T) {
 
 func TestPrescanRefusals(t *testing.T) {
 	mustRefuse(t, "} query { a }", nil, wizerr.ReadOnlyRefused)            // closer with nothing open
-	mustRefuse(t, "query { a } # tieng Viet", nil, wizerr.ReadOnlyRefused) // non-ASCII in a comment
+	mustRefuse(t, "query { a } # naïve café", nil, wizerr.ReadOnlyRefused) // non-ASCII in a comment
 	mustRefuse(t, "# a\u2028 mutation { b }\nquery { a }", nil, wizerr.ReadOnlyRefused)
-	if _, err := Check("query { a(x: \"tieng Viet\") }", nil); err != nil { // non-ASCII in a string is fine
+	if _, err := Check("query { a(x: \"naïve café\") }", nil); err != nil { // non-ASCII in a string is fine
 		t.Fatal(err)
 	}
-	if _, err := Check("query { a(x: \"\"\"tieng Viet\"\"\") }", nil); err != nil { // and in a block string
+	if _, err := Check("query { a(x: \"\"\"naïve café\"\"\") }", nil); err != nil { // and in a block string
 		t.Fatal(err)
 	}
 }

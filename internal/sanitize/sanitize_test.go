@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sanitize
 
 import (
@@ -114,12 +116,12 @@ func TestJSONBlockKeepsOrderAndStructure(t *testing.T) {
 	}
 }
 
-// the fix: json.Indent copies trailing whitespace through.  Only JSON whitespace can follow a valid value, so CR, TAB and extra
+// json.Indent copies trailing whitespace through.  Only JSON whitespace can follow a valid value, so CR, TAB and extra
 // newlines must be gone from the result, and so must anything leading.
 func TestJSONBlockDropsWhitespaceAroundTheValue(t *testing.T) {
 	const want = "{\n  \"a\": 1\n}"
 	for name, raw := range map[string]string{
-		"CR CR TAB TAB space (the reader's body)": "{\"a\":1}\r\r\t\t ",
+		"CR CR TAB TAB space (whitespace after the value)": "{\"a\":1}\r\r\t\t ",
 		"CRLF":                 "{\"a\":1}\r\n",
 		"several newlines":     "{\"a\":1}\n\n\n",
 		"a single TAB":         "{\"a\":1}\t",
@@ -155,7 +157,7 @@ func TestQuoteIsASCII(t *testing.T) {
 	}
 }
 
-// The forged-log-line payloads: nothing raw survives and the line count is unchanged.
+// Forged-log-line payloads: nothing raw survives and the line count is unchanged.
 func TestForgedLogLinePayloads(t *testing.T) {
 	payloads := []string{
 		"ok\n2026-11-11 ERROR forged line",

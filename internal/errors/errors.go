@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package wizerr defines the one error type of the wiz client: a stable code, a sanitized one-line message and an
 // optional detail map.  Library code returns these; only cmd/wiz-graph-client turns a code into an exit status.
 //
@@ -10,11 +12,11 @@ import (
 	"sort"
 )
 
-// Code is a stable error code.  The set and the exit statuses are part of the bridge protocol (3.5); changing
+// Code is a stable error code.  The set and the exit statuses are part of the bridge protocol; changing
 // either one is a protocol version bump.
 type Code string
 
-// The code table of design 3.5.
+// The code table.
 const (
 	Usage            Code = "USAGE"
 	ReadOnlyRefused  Code = "READ_ONLY_REFUSED"
@@ -102,7 +104,7 @@ func (e *Error) WithDetail(key string, value any) *Error {
 	return e
 }
 
-// Kind is the detail "kind" (a short machine-readable tag the Python bridge maps to old text), or "".
+// Kind is the detail "kind" (a short machine-readable tag for callers), or "".
 func (e *Error) Kind() string {
 	if s, ok := e.Detail["kind"].(string); ok {
 		return s

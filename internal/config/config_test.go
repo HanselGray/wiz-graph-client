@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package config
 
 import (
@@ -29,7 +31,7 @@ func loadURLCases(t *testing.T) urlCases {
 	return c
 }
 
-// the ported table.
+// the URL table (testdata/config/api-urls.json).
 func TestValidAPIURLsNormalize(t *testing.T) {
 	c := loadURLCases(t)
 	if len(c.Valid) < 5 {
@@ -54,7 +56,7 @@ func TestInvalidAPIURLsAreHardErrors(t *testing.T) {
 			t.Errorf("accepted %q (%v)", u, err)
 		}
 	}
-	// extra rows beyond the Python table
+	// extra rows beyond the table
 	for _, u := range []string{"https://api.us1.app.wiz.io/graphql\x00", "https://API.us1.app.wiz.ioİ/graphql", "HTTPS:/api.us1.app.wiz.io/graphql",
 		"https://api.us1.app.wiz.io/graphql\u2028", "https://api.us1.app.wiz.io:443:443/graphql", "https://.app.wiz.io/graphql",
 		"https://api.us1.app.wiz.io/graphql%0a", "https://api.us1.app.wiz.io/graphql#", "https://api.us1.app.wiz.io/graphql?"} {
@@ -85,7 +87,7 @@ func TestProfileNames(t *testing.T) {
 	}
 	for _, bad := range []string{"A", "-a", "a_b", "a b", "../x", "a/b", "a.b", "é", strings.Repeat("a", 33), "a\n", "default\x00", "a-"} {
 		if bad == "a-" {
-			continue // a trailing hyphen is allowed by the design regex
+			continue // a trailing hyphen is allowed by the profile-name regex
 		}
 		if _, err := ValidateProfile(bad); wizerr.CodeOf(err) != wizerr.ConfigInvalid {
 			t.Errorf("accepted %q", bad)
@@ -179,7 +181,7 @@ func TestRateLimitEnv(t *testing.T) {
 	}
 }
 
-// F1: nothing odd can reach a header, and the error never contains the value.
+// nothing odd can reach a header, and the error never contains the value.
 func TestCheckToken(t *testing.T) {
 	good := "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.sig_-"
 	if err := CheckToken(good, AccessToken); err != nil {
@@ -213,7 +215,7 @@ func TestCheckToken(t *testing.T) {
 	}
 }
 
-//
+// Start-up hardening.
 func TestRuntimeEnvRefused(t *testing.T) {
 	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	if err := CheckRuntimeEnv(get(map[string]string{})); err != nil {
@@ -296,7 +298,7 @@ func TestWorkspaceConfig(t *testing.T) {
 	if _, err := LoadWorkspace(); err == nil {
 		t.Error("an environment variable must not supply a workspace")
 	}
-	// a config that is group readable is refused by the control file rules
+	// a config that is group readable is refused by the private-file file rules
 	if _, err := SaveWorkspace(ws); err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +315,7 @@ func TestTimeoutsAndLimitsAreTheDocumentedOnes(t *testing.T) {
 		t.Fatal("carried-over transport constants changed")
 	}
 	if MaxDocBytes != 256*1024 || MaxNesting != 32 || MaxTokens != 50000 || MaxVariablesBytes != 1<<20 || MaxResponseBytes != 64<<20 {
-		t.Fatal("the control limits changed")
+		t.Fatal("size limits changed")
 	}
 	if CallDeadline.Seconds() != 1320 || PollIntervalMin != 1 || PollIntervalMax != 60 || LockTimeout.Seconds() != 120 {
 		t.Fatal("deadlines changed")

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -8,7 +10,7 @@ import (
 	"testing"
 )
 
-// / 3.4: the godebug default tracks the toolchain's minor version, and there is no other godebug setting anywhere.
+// the godebug default tracks the toolchain's minor version, and there is no other godebug setting anywhere.
 func TestGodebugValueMatchesTheToolchainAndNothingElseSetsGodebug(t *testing.T) {
 	base := string(read(t, "go.mod"))
 	if bad := CheckMod([]byte(base)); len(bad) != 0 {
@@ -20,7 +22,7 @@ func TestGodebugValueMatchesTheToolchainAndNothingElseSetsGodebug(t *testing.T) 
 		"a second godebug directive": base + "\ngodebug http2debug=2\n",
 		"a second default":           base + "\ngodebug default=go1.27\n",
 		"a block with a setting":     base + "\ngodebug (\n\ttlsrsakex=1\n)\n",
-		"a toolchain bump alone":     strings.ReplaceAll(base, "toolchain go1.27.4", "toolchain go1.28.0"),
+		"a toolchain bump alone":     strings.ReplaceAll(base, "toolchain go1.27.5", "toolchain go1.28.0"),
 		"no godebug":                 strings.ReplaceAll(base, "godebug default=go1.27", ""),
 	} {
 		if bad := CheckMod([]byte(mod)); len(bad) == 0 {
@@ -28,7 +30,7 @@ func TestGodebugValueMatchesTheToolchainAndNothingElseSetsGodebug(t *testing.T) 
 		}
 	}
 	// the same bump with a matching default is fine
-	ok := strings.ReplaceAll(strings.ReplaceAll(base, "toolchain go1.27.4", "toolchain go1.28.0"), "godebug default=go1.27", "godebug default=go1.28")
+	ok := strings.ReplaceAll(strings.ReplaceAll(base, "toolchain go1.27.5", "toolchain go1.28.0"), "godebug default=go1.27", "godebug default=go1.28")
 	for _, b := range CheckMod([]byte(ok)) {
 		if strings.Contains(b, "godebug") {
 			t.Errorf("a matching bump was refused: %s", b)

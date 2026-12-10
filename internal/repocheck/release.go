@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -16,15 +18,15 @@ const (
 	ReleaseManifestFile = "security/release-manifest.txt"
 )
 
-// ReleaseRegistry is the only registry a release image may come from: our own mirror.  The image reaches it through the
-// aggregated Chainguard remotes, and the digest is what is trusted, never the name.
-const ReleaseRegistry = "registry.example.com/"
+// ReleaseRegistry is the only registry a release image may come from: the public Chainguard registry.  The digest is what
+// is trusted, never the name.
+const ReleaseRegistry = "cgr.dev/chainguard/"
 
 var (
 	digestRe       = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	hex64Re        = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	commitRe       = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	releaseImageRe = regexp.MustCompile(`^mirror\.example\.tech/[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)+@sha256:[0-9a-f]{64}$`)
+	releaseImageRe = regexp.MustCompile(`^cgr\.dev/chainguard/[a-z0-9][a-z0-9._-]*@sha256:[0-9a-f]{64}$`)
 	goExactRe      = regexp.MustCompile(`^go1\.[0-9]+\.[0-9]+$`)
 	platformRe     = regexp.MustCompile(`^(linux|darwin)/(amd64|arm64)$`)
 	sizeRe         = regexp.MustCompile(`^[1-9][0-9]*$`)
@@ -35,7 +37,7 @@ var (
 var pinKeys = []string{"image", "platform", "go-version", "index-digest", "config-digest", "source-tag"}
 
 var manifestKeys = []string{"manifest-version", "module", "commit", "version", "target", "image", "image-platform", "go-version",
-	"wrapper-r39-hash", "wrapper-state-at-build", "go-env", "build-command", "r39-hash", "go-sum-sha256", "vcs-modified", "binary", "binary-sha256", "binary-size"}
+	"go-env", "build-command", "critical-hash", "go-sum-sha256", "vcs-modified", "binary", "binary-sha256", "binary-size"}
 
 // parseKV reads "key: value" lines ('#' comments and blank lines skipped) against a closed key set.  Every key must appear
 // exactly once.
@@ -73,11 +75,11 @@ func parseKV(data []byte, keys []string) (map[string]string, []string) {
 }
 
 // CheckReleasePin validates security/release-image.txt against go.mod: the image is named by digest only (no tag, no
-// latest), it is on our mirror, its Go is one exact version that meets the control minimum and equals the go.mod toolchain line.
+// latest), it is on the public Chainguard registry, its Go is one exact version that meets the minimum and equals the go.mod toolchain line.
 func CheckReleasePin(pin, goMod []byte) (map[string]string, []string) {
 	kv, bad := parseKV(pin, pinKeys)
 	if v, ok := kv["image"]; ok && !releaseImageRe.MatchString(v) {
-		bad = append(bad, "image must be <registry.example.com>/<repository>/<name>@sha256:<64 hex>, with no tag; got "+v)
+		bad = append(bad, "image must be cgr.dev/chainguard/<name>@sha256:<64 hex>, with no tag; got "+v)
 	}
 	if v, ok := kv["platform"]; ok && !platformRe.MatchString(v) {
 		bad = append(bad, "platform is not one of linux/amd64, linux/arm64, darwin/amd64, darwin/arm64: "+v)
@@ -91,7 +93,7 @@ func CheckReleasePin(pin, goMod []byte) (map[string]string, []string) {
 		case !goExactRe.MatchString(gv):
 			bad = append(bad, "go-version must be one exact version such as go1.27.4; got "+gv)
 		case !ToolchainOK(gv):
-			bad = append(bad, "go-version "+gv+" is below the control minimum (go1.27.4, or go1.26.11)")
+			bad = append(bad, "go-version "+gv+" is below the minimum (go1.27.4, or go1.26.11)")
 		}
 	}
 	for _, k := range []string{"index-digest", "config-digest"} {
@@ -120,7 +122,7 @@ func CheckReleasePin(pin, goMod []byte) (map[string]string, []string) {
 	return kv, bad
 }
 
-// CheckReleaseManifest validates security/release-manifest.txt against the pin.  currentHash, when not empty, is the control hash of
+// CheckReleaseManifest validates security/release-manifest.txt against the pin.  currentHash, when not empty, is the critical-files hash of
 // the tree being checked: the manifest then has to describe this tree's security-critical files.
 func CheckReleaseManifest(manifest []byte, pin map[string]string, currentHash string) (map[string]string, []string) {
 	kv, bad := parseKV(manifest, manifestKeys)
@@ -130,11 +132,7 @@ func CheckReleaseManifest(manifest []byte, pin map[string]string, currentHash st
 		}
 	}
 	chk("commit", commitRe, "a 40-digit commit hash")
-	chk("r39-hash", hex64Re, "a 64-digit sha256")
-	chk("wrapper-r39-hash", hex64Re, "a 64-digit sha256")
-	if v, ok := kv["wrapper-state-at-build"]; ok && v != "APPROVED" && v != "UNKNOWN" {
-		bad = append(bad, "wrapper-state-at-build is neither APPROVED nor UNKNOWN: "+v)
-	}
+	chk("critical-hash", hex64Re, "a 64-digit sha256")
 	chk("go-sum-sha256", hex64Re, "a 64-digit sha256")
 	chk("binary-sha256", hex64Re, "a 64-digit sha256")
 	chk("binary-size", sizeRe, "a byte count")
@@ -150,10 +148,10 @@ func CheckReleaseManifest(manifest []byte, pin map[string]string, currentHash st
 		}
 	}
 	if v, ok := kv["target"]; ok && !platformRe.MatchString(v) {
-		bad = append(bad, "target is not <os>/<arch> of the control list: "+v)
+		bad = append(bad, "target is not one of linux/amd64, linux/arm64, darwin/amd64, darwin/arm64: "+v)
 	}
 	if v, ok := kv["image"]; ok && !releaseImageRe.MatchString(v) {
-		bad = append(bad, "image is not digest-pinned on our mirror: "+v)
+		bad = append(bad, "image is not digest-pinned on cgr.dev/chainguard: "+v)
 	}
 	if pin != nil {
 		for _, k := range []string{"image", "go-version"} {
@@ -182,8 +180,8 @@ func CheckReleaseManifest(manifest []byte, pin map[string]string, currentHash st
 	if v, ok := kv["go-env"]; ok && !strings.Contains(v, "GOAMD64=v1") && !strings.Contains(v, "GOARM64=v8.0") {
 		bad = append(bad, "go-env lacks GOAMD64=v1 (amd64) or GOARM64=v8.0 (arm64): the instruction-set level is stated, not left to the image default")
 	}
-	if currentHash != "" && kv["r39-hash"] != currentHash {
-		bad = append(bad, fmt.Sprintf("r39-hash %s is not the hash of this tree (%s): a security-critical file changed after the release was built; rebuild with `make release`", kv["r39-hash"], currentHash))
+	if currentHash != "" && kv["critical-hash"] != currentHash {
+		bad = append(bad, fmt.Sprintf("critical-hash %s is not the hash of this tree (%s): a security-critical file changed after the release was built; rebuild with `make release`", kv["critical-hash"], currentHash))
 	}
 	return kv, bad
 }

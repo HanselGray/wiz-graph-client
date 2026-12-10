@@ -1,0 +1,4 @@
+# Sample for the critical-files hash test: three files, one directory entry.
+# Expected hash: expected-hash.txt (reproduce with the coreutils recipe in the header of the repository's SECURITY-CRITICAL.txt, or with the Go repocheck test).
+sub/
+a.txt

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -116,11 +118,11 @@ func (e *env) workspace(t *testing.T) string {
 
 func apiOK(f *testutil.Fake) {
 	f.Handle(func(w http.ResponseWriter, r *http.Request) {
-		testutil.JSON(w, 200, map[string]any{"data": map[string]any{"projects": map[string]any{"totalCount": 7, "name": "tieng Viet\x1b[31m"}}})
+		testutil.JSON(w, 200, map[string]any{"data": map[string]any{"projects": map[string]any{"totalCount": 7, "name": "naïve café\x1b[31m"}}})
 	})
 }
 
-// ---- the control -------------------------------------------------------------------------------------------------------------------------
+// ---- start-up hardening -------------------------------------------------------------------------------------------------------------------------
 func TestGODEBUGAndGOTRACEBACKAreRefused(t *testing.T) {
 	setup(t)
 	for _, kv := range []string{"GODEBUG=http2debug=2", "GOTRACEBACK=crash", "GODEBUG=x", "GOTRACEBACK=all"} {
@@ -191,7 +193,7 @@ func TestVersionReportsTheBuildIdentity(t *testing.T) {
 		}
 	}
 	if strings.Contains(r.stdout, "yaml") {
-		t.Error("Phase 1 does not compile in the YAML library")
+		t.Error("the binary does not compile in the YAML library")
 	}
 }
 
@@ -254,7 +256,7 @@ func TestQueryReadsAFileUnderReportsAndPrintsASCIIJSON(t *testing.T) {
 		}
 	}
 	var data map[string]map[string]any
-	if err := json.Unmarshal([]byte(r.stdout), &data); err != nil || data["projects"]["totalCount"].(float64) != 7 || data["projects"]["name"] != "tieng Viet\x1b[31m" {
+	if err := json.Unmarshal([]byte(r.stdout), &data); err != nil || data["projects"]["totalCount"].(float64) != 7 || data["projects"]["name"] != "naïve café\x1b[31m" {
 		t.Fatalf("%v %q", err, r.stdout)
 	}
 	reqs := e.f.Requests()
@@ -283,7 +285,7 @@ func TestQueryRefusesMutationsAndSendsNothing(t *testing.T) {
 	}
 }
 
-func TestQueryInputFilesFollowR25(t *testing.T) {
+func TestQueryInputFilesStayUnderTheWorkspaceReports(t *testing.T) {
 	e := setup(t)
 	e.h.WriteCache(t, testutil.GoodCache("Q", "https://api.us17.app.wiz.io/graphql"))
 	apiOK(e.f)
@@ -553,7 +555,7 @@ func TestCanaryTokensNeverReachAnyStreamOrFileOfTheRealBinary(t *testing.T) {
 	}
 }
 
-// ----  build properties -------------------------------------------------------------------------------------------------------------------------
+// ---- build properties -------------------------------------------------------------------------------------------------------------------------
 func TestBinaryIsStaticTrimpathedAndHasOnlyTheDocumentedDependencies(t *testing.T) {
 	bi, err := buildinfo.ReadFile(wizBin)
 	if err != nil {
@@ -577,7 +579,7 @@ func TestBinaryIsStaticTrimpathedAndHasOnlyTheDocumentedDependencies(t *testing.
 		t.Fatalf("deps in the binary: %v", deps)
 	}
 	if dg, ok := settings["DefaultGODEBUG"]; ok {
-		t.Errorf("the binary runs with old GODEBUG defaults: %s", dg)
+		t.Errorf("the binary runs with older GODEBUG defaults: %s", dg)
 	}
 	if runtime.GOOS == "linux" {
 		f, err := elf.Open(wizBin)

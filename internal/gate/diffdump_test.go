@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package gate
 
 import (
@@ -16,11 +18,11 @@ import (
 
 // Differential corpus dump.  Skipped unless WIZ_DIFF_OUT names an output file.  It writes one JSON object per line:
 //
-//	{"doc_b64": "...", "go": "accept"|"refuse", "src": "table|old|fuzz|generated"}
+//	{"doc_b64": "...", "go": "accept"|"refuse", "src": "table|fuzz|generated"}
 //
-// for the ported table, the old caller documents, every file of a Go fuzz corpus directory (WIZ_DIFF_FUZZ_CORPUS),
+// for the adversarial table, every file of a Go fuzz corpus directory (WIZ_DIFF_FUZZ_CORPUS),
 // and WIZ_DIFF_N generated documents (grammar-built valid queries, mutated).  scripts/differential-gate.py then runs the
-// same documents through the the baseline gate (and graphql-core when installed) and compares the verdicts.
+// same documents through graphql-core and compares the verdicts.
 
 var (
 	names  = []string{"a", "b", "id", "name", "node", "nodes", "edges", "totalCount", "pageInfo", "hasNextPage", "mutation", "query", "subscription", "fragment", "on", "type", "__typename", "_x1"}
@@ -169,14 +171,6 @@ func TestDumpDifferentialCorpus(t *testing.T) {
 			seeds = append(seeds, c.Doc)
 		}
 	}
-	var old struct {
-		Documents []struct{ Text string }
-	}
-	_ = json.Unmarshal(testutil.ReadTestdata(t, "old/caller-documents.json"), &old)
-	for _, d := range old.Documents {
-		emit("old", d.Text)
-		seeds = append(seeds, d.Text)
-	}
 	if extra := os.Getenv("WIZ_DIFF_EXTRA_JSONL"); extra != "" { // lines of {"doc": "..."}, for example another corpus
 		fh, err := os.Open(extra)
 		if err != nil {
@@ -215,7 +209,7 @@ func TestDumpDifferentialCorpus(t *testing.T) {
 		}
 		emit("generated", doc)
 	}
-	// the fix generator: WIZ_DIFF_FORMS documents that vary the two constructs the gate now refuses (fragment variable
+	// WIZ_DIFF_FORMS documents that vary the two constructs the gate now refuses (fragment variable
 	// definitions, surrogate escapes in strings) with the controls around them, so a new disagreement class shows up here.
 	nf, _ := strconv.Atoi(os.Getenv("WIZ_DIFF_FORMS"))
 	fr := rand.New(rand.NewSource(20261112))

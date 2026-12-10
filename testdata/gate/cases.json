@@ -1,5 +1,4 @@
 {
- "source": "a sibling directory (the baseline, abcdef0)",
  "cases": [
   {
    "item": "a",
@@ -265,7 +264,7 @@
    "expect": "accept",
    "doc": "# ti\u1ebfng Vi\u1ec7t\nquery { a }",
    "go_expect": "refuse",
-   "note": "design 3.2 stage 2: a comment is a token that is not a string, so a non-ASCII character in it is refused (U+2028 in a comment could be read as a line break by another lexer)"
+   "note": "stage 2 of the gate: a comment is a token that is not a string, so a non-ASCII character in it is refused (U+2028 in a comment could be read as a line break by another lexer)"
   },
   {
    "item": "c",

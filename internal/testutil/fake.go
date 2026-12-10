@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package testutil is test support code: a fake Wiz API and IdP on loopback, and a CONNECT proxy that routes the
 // allowlisted Wiz host names to it.  It is imported only from _test.go files; a test (internal/repocheck) asserts that
 // it is not part of the wiz-graph-client binary.

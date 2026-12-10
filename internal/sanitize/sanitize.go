@@ -1,4 +1,6 @@
-// Package sanitize is the control: one sanitizer for every external string that reaches a log line, an error message or the
+// SPDX-License-Identifier: Apache-2.0
+
+// Package sanitize is the one sanitizer for every external string that reaches a log line, an error message or the
 // terminal, and the post-encode step that makes JSON pure ASCII.
 //
 // External strings are Wiz data, response bodies, params, file names, template text, the gateway Via header and the
@@ -15,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-// Default limits of the control.
+// Default limits.
 const (
 	DefaultLimit = 200  // general strings
 	BodyLimit    = 4096 // a surfaced 4xx body

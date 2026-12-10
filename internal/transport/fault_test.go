@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package transport
 
 import (
@@ -17,11 +19,11 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
 )
 
-// (corrected 2026-11-12): an unrecoverable fault prints the faulting goroutine's stack and exits with status 2.  The
+// An unrecoverable fault prints the faulting goroutine's stack and exits with status 2.  The
 // controls that make that tolerable are that frames print argument words and not string contents, and that no panic value
 // carries a token.  This test checks that on the real transport: a canary access token is on a live request's Authorization
 // header (and, in one mode, passed to the forced refresh as the stale token), then the process dies of a fatal runtime error or
-// of a panic on a goroutine nobody can recover, and the child's stdout and stderr must hold exactly the shape the control accepts.
+// of a panic on a goroutine nobody can recover, and the child's stdout and stderr must hold exactly the accepted shape.
 //
 // The child is this test binary re-executed with WIZ_FAULT_CHILD set; the fake Wiz endpoint is the one testutil.Main already
 // started, so the request goes through the real netio sink and the real transport.  No hook exists in production code.
@@ -116,7 +118,7 @@ func runFault(t *testing.T, mode, canary string) (int, string, string) {
 	return ee.ExitCode(), stdout.String(), stderr.String()
 }
 
-// faultProblems is the control acceptance check on a dead child's streams.
+// faultProblems is the acceptance check on a dead child's streams.
 // maxHeaders is how many goroutine headers stderr may hold; -1 means no limit (see TestUnrecoverableFaults...).
 func faultProblems(status int, stdout, stderr, canary string, maxHeaders int) []string {
 	var out []string
@@ -150,10 +152,10 @@ func newCanary(t *testing.T) string {
 //   - A runtime throw (stack overflow, out of memory) is different.  runtime.gotraceback (runtime1.go) sets all=true and
 //     level=2 for every throw of that class whatever SetTraceback or GOTRACEBACK say, so the dump holds EVERY goroutine,
 //     runtime goroutines included, with runtime frames.  (A concurrent map write is a user throw, fatal(), and prints one
-//     goroutine.)  So "at most one goroutine header" cannot hold for every fatal error, and the control cannot promise it.  The
-//     first header is still the faulting goroutine, and what the control does depend on
+//     goroutine.)  So "at most one goroutine header" cannot hold for every fatal error, and no control can promise it.  The
+//     first header is still the faulting goroutine, and what the binary does depend on
 //     (frames print argument words, not string contents) is asserted below: no canary byte anywhere.
-func TestUnrecoverableFaultsLeakNoTokenAndPrintTheShapeR41Accepts(t *testing.T) {
+func TestUnrecoverableFaultsLeakNoTokenAndPrintTheExpectedShape(t *testing.T) {
 	for _, c := range []struct {
 		mode       string
 		maxHeaders int
@@ -171,9 +173,9 @@ func TestUnrecoverableFaultsLeakNoTokenAndPrintTheShapeR41Accepts(t *testing.T) 
 			if first := strings.SplitN(stderr[goroutineHeader.FindStringIndex(stderr)[0]:], "\n", 2)[0]; !strings.Contains(first, "[running]") {
 				t.Errorf("the first goroutine printed is not the faulting one")
 			}
-			// Documented limit, not a control: if a Go release stops dumping every goroutine on a fatal error, update the control's text.
+			// Documented limit, not a control: if a Go release stops dumping every goroutine on a fatal error, update the README.
 			if c.maxHeaders < 0 && len(heads) < 2 {
-				t.Errorf("a fatal runtime error now prints one goroutine only (%d): the documented limit is lifted; update the control and the README", len(heads))
+				t.Errorf("a fatal runtime error now prints one goroutine only (%d): the documented limit is lifted; update the README", len(heads))
 			}
 		})
 	}

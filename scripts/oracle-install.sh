@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# oracle-install.sh: create a fresh virtual environment with the control oracle (graphql-core, exact version, hash-pinned).
+# SPDX-License-Identifier: Apache-2.0
+# oracle-install.sh: create a fresh virtual environment with the differential oracle (graphql-core, exact version, hash-pinned).
 #
 #   scripts/oracle-install.sh <venv dir outside the repository>
 #
@@ -12,7 +13,7 @@
 #    download one; the script refuses to run at all while any UV_* or PIP_* variable is set, because those can add an
 #    index, redirect the cache, or relax hash checking;
 # 3. prints the installed version (the wheel hash is the pinned one; uv verified it before installing).
-# Needs uv on PATH.  Public PyPI only; not mirror.  The oracle is test-only and is never imported by the binary or the bridge.
+# Needs uv on PATH.  Public PyPI only.  The oracle is test-only and the binary never imports it.
 set -euo pipefail
 venv="${1:?usage: oracle-install.sh <venv dir>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"

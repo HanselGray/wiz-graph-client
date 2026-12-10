@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package config
 
 import (
@@ -10,7 +12,7 @@ import (
 	"github.com/HanselGray/wiz-graph-ql-client/internal/testutil"
 )
 
-// the fix (the review re-review part 4): wiz-graph-client init stores a symlink-free workspace path.  LoadWorkspace used to re-resolve it on every run,
+// wiz-graph-client init stores a symlink-free workspace path.  LoadWorkspace used to re-resolve it on every run,
 // so `mv ws ws.real && ln -s other ws` silently moved the input root to other/reports.  It now refuses.
 func TestLoadWorkspaceRefusesAStoredPathThatIsNowASymlink(t *testing.T) {
 	testutil.NewHome(t)

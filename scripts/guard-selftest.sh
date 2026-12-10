@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # guard-selftest.sh: prove that `make guard` fires.  Each case builds a hostile environment (shell variables and GOENV
 # files of the kind `go env -w` writes) and asserts that `make guard` exits non-zero with a "refusing to build" line;
 # the control cases assert that a clean environment passes and that GOPROXY is pinned whatever the environment says.
@@ -73,7 +74,7 @@ expect_ok() { # name content pattern [env...]
 }
 
 expect_ok      "clean environment" "" "guard ok: GOSUMDB=sum.golang.org GOPROXY=https://proxy.golang.org"
-# values persisted with `go env -w` (the reader's probe: these passed the old guard)
+# values persisted with `go env -w` (these passed an earlier version of the guard)
 expect_refused "GOENV: GOSUMDB=off"            $'GOSUMDB=off\n'
 expect_refused "GOENV: GONOSUMDB=*"            $'GONOSUMDB=*\n'
 expect_refused "GOENV: GOINSECURE=*"           $'GOINSECURE=*\n'
@@ -92,13 +93,14 @@ expect_refused "env: GOTOOLCHAIN=local"        ""  GOTOOLCHAIN=local
 expect_refused "GOENV: GONOPROXY=*"            $'GONOPROXY=*\n'
 expect_refused "env: GONOPROXY=*"              ""  GONOPROXY='*'
 expect_refused "GOENV: GONOPROXY=example.com"  $'GONOPROXY=example.com\n'
-expect_ok      "GOENV: GONOPROXY=own path"     $'GONOPROXY=git.example.com/*\n' "guard ok:"
-# the fix: anything that can substitute code while go.mod, go.sum and the control hash stay the same.  Each of these was reproduced
+expect_refused "GOENV: GOPRIVATE=example.com"  $'GOPRIVATE=example.com\n'
+expect_refused "env: GOPRIVATE=example.com"    ""  GOPRIVATE=example.com
+# anything that can substitute code while go.mod, go.sum and the critical-files hash stay the same.  Each of these was reproduced
 # green before the guard read it.  These cases also assert the REASON, so a refusal caused by something
 # else (for example a `go env` that fails on a hostile value) cannot pass for the control it is meant to prove.
 toolchain_root="$(env "${scrub[@]}" GOENV=off go env GOROOT)"
 fakeroot="$tmp/fakeroot"; mkdir -p "$fakeroot"; cp "$toolchain_root/go.env" "$fakeroot/go.env"  # a go.env keeps go env itself working
-mkdir -p "$tmp/pathbin"; ln -s "$toolchain_root/bin/go" "$tmp/pathbin/go1.27.4"                  # a go1.27.4 that PATH can find
+mkdir -p "$tmp/pathbin"; ln -s "$toolchain_root/bin/go" "$tmp/pathbin/go1.27.5"                  # a go1.27.5 that PATH can find
 expect_ok      "env: GOWORK=off"               ""  "guard ok:.*GOWORK=off" GOWORK=off
 expect_refused_why "env: GOWORK=<file>"        "GOWORK is set in the process environment" ""  GOWORK="$tmp/elsewhere/go.work"
 expect_refused_why "GOENV: GOWORK=<file>"      "a go.work applies here"  $'GOWORK=/nonexistent/go.work\n'
@@ -113,7 +115,7 @@ expect_refused_why "env: GOEXPERIMENT"         "GOEXPERIMENT is"  ""  GOEXPERIME
 expect_refused_why "GOENV: GOEXPERIMENT"       "GOEXPERIMENT is"  $'GOEXPERIMENT=newinliner\n'
 expect_refused_why "env: GO111MODULE=off"      "GO111MODULE is"  ""  GO111MODULE=off
 expect_refused_why "GOENV: GO111MODULE=off"    "GO111MODULE is"  $'GO111MODULE=off\n'
-expect_refused_why "env: GOTOOLCHAIN=go1.27.4+path" "taken from PATH" "" GOTOOLCHAIN=go1.27.4+path PATH="$tmp/pathbin:$PATH"
+expect_refused_why "env: GOTOOLCHAIN=go1.27.5+path" "taken from PATH" "" GOTOOLCHAIN=go1.27.5+path PATH="$tmp/pathbin:$PATH"
 expect_refused_why "env: GOTOOLCHAIN=path"     "taken from PATH"  ""  GOTOOLCHAIN=path PATH="$tmp/pathbin:$PATH"
 expect_refused_why "GOENV: GOFLAGS=-overlay"   "GOFLAGS contains"  $'GOFLAGS=-overlay=/tmp/o.json\n'
 expect_refused_why "GOENV: GOFLAGS=-toolexec"  "GOFLAGS contains"  $'GOFLAGS=-toolexec=/tmp/wrap\n'
@@ -143,7 +145,7 @@ else
 fi
 # GOPROXY is pinned, not inherited: a hostile value in the environment or the GOENV file never reaches the build
 expect_ok      "GOENV GOPROXY=direct is overridden by the pin"   $'GOPROXY=direct\n' "GOPROXY=https://proxy.golang.org"
-expect_ok      "env GOPROXY=mirror is overridden by the pin"      ""  "GOPROXY=https://proxy.golang.org" GOPROXY=https://mirror.example.com/api/go/go
+expect_ok      "env GOPROXY=a mirror is overridden by the pin"      ""  "GOPROXY=https://proxy.golang.org" GOPROXY=https://mirror.example.com/api/go/go
 # the guard itself calls `go env`: make sure it really reads the GOENV file (a guard that ignores it would pass this)
 printf 'GONOSUMDB=*\n' > "$tmp/goenv"
 if [ "$(env "${scrub[@]}" GOENV="$tmp/goenv" go env GONOSUMDB)" != "*" ]; then

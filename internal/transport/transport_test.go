@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package transport
 
 import (
@@ -489,7 +491,7 @@ func TestA4xxBodyIsSurfacedNotRetried(t *testing.T) {
 	if len(r.f.Requests()) != 1 || e.Detail["status"] != 400 {
 		t.Fatalf("%d %+v", len(r.f.Requests()), e.Detail)
 	}
-	want := testutil.OldCases(t)["http.graphql_4xx"]
+	want := testutil.ErrorCases(t)["http.graphql_4xx"]
 	if e.Message != want.Error.Message || e.Detail["body"] != want.Error.Detail["body"] {
 		t.Fatalf("%q\n%q", e.Detail["body"], want.Error.Detail["body"])
 	}
@@ -513,7 +515,7 @@ func Test4xxBodyIsSanitizedAndCapped(t *testing.T) {
 	}
 }
 
-// the fix: json.Indent used to copy whitespace that follows the value, so a 4xx body of `{"a":1}` plus CR and TAB reached the
+// json.Indent used to copy whitespace that follows the value, so a 4xx body of `{"a":1}` plus CR and TAB reached the
 // error detail raw.
 func Test4xxBodyWithTrailingWhitespaceHasNoRawCRorTab(t *testing.T) {
 	for _, raw := range []string{"{\"a\":1}\r\r\t\t ", "{\"a\":1}\r\n", "\r\t{\"errors\":[{\"message\":\"m\"}]}\t\r"} {
@@ -541,7 +543,7 @@ func TestGraphQLErrorsWithPartialDataIsAFailure(t *testing.T) {
 	errs := []any{map[string]any{"message": "boom", "path": []any{"a"}}}
 	r.script(jsonResp(200, map[string]any{"errors": errs, "data": map[string]any{"partial": 1}}))
 	e := wantErr(t, mustErr(r.gql("{ a }")), wizerr.GraphQLError, "")
-	want := testutil.OldCases(t)["graphql.errors"]
+	want := testutil.ErrorCases(t)["graphql.errors"]
 	if e.Message != want.Error.Message || e.Detail["body"] != want.Error.Detail["body"] {
 		t.Fatalf("%q", e.Detail["body"])
 	}
@@ -619,7 +621,7 @@ func TestRedirectAndOversizeAreTypedAndNotRetried(t *testing.T) {
 		_, _ = w.Write([]byte("x"))
 	})
 	e := wantErr(t, mustErr(r.gql("{ a }")), wizerr.LimitExceeded, "")
-	want := testutil.OldCases(t)["limit.response"]
+	want := testutil.ErrorCases(t)["limit.response"]
 	if e.Message != "response larger than "+strconv.Itoa(config.MaxResponseBytes+0)+" bytes" || want.Error.Message != e.Message {
 		t.Fatalf("%q vs %q", e.Message, want.Error.Message)
 	}

@@ -1,7 +1,9 @@
-// Command wiz-graph-client is the Wiz GraphQL client: a single static binary.
+// SPDX-License-Identifier: Apache-2.0
+
+// Command wiz-graph-client is a read-only Wiz GraphQL client: a single static binary.
 //
-// Phase 1 commands: login, query, bridge, version, init --workspace.  No flag, option or environment variable
-// accepts a token.  Only this package turns an error code into an exit status (3.2).
+// Commands: login, query, bridge, version, init --workspace.  No flag, option or environment variable
+// accepts a token.  Only this package turns an error code into an exit status.
 //
 // Start-up: the binary refuses to run when GODEBUG or GOTRACEBACK is set, turns core dumps off, and recovers
 // every panic into one sanitized INTERNAL line, never a stack trace.
@@ -36,12 +38,12 @@ commands:
   query  [-f file|-] [--vars file] [--op name] [--profile p] [--api-url url]
                                               one read-only GraphQL query; JSON on stdout
   init   --workspace <absolute path>          set the workspace root once
-  bridge <gql|api-url|ensure-login|version|verify>
-                                              the old Python bridge protocol (JSON on stdin and stdout)
+  bridge <gql|api-url|ensure-login|version>
+                                              JSON on stdin and stdout, for wrapper programs
   version                                     build identity
 `
 
-// hardening is the start-up check of the control.  It is a variable only so that this package's own tests can inject a panic and
+// hardening is the start-up check (GODEBUG, GOTRACEBACK, core dumps).  It is a variable only so that this package's own tests can inject a panic and
 // prove that no stack trace or panic value is printed; nothing outside the package can set it.
 var hardening = config.Hardening
 
@@ -49,7 +51,7 @@ func main() {
 	// Not a control.  Measured by internal/config TestSetTracebackNoneCannotLowerTheDefaultLevel
 	// on go1.27.4: debug.SetTraceback only RAISES the level, so with GOTRACEBACK unset this call does not remove the dump the
 	// runtime prints for an unrecoverable fault.  It stays because it is harmless and would take effect if the runtime ever
-	// lets it lower the level.  What the control relies on instead: GOTRACEBACK refused, RLIMIT_CORE 0, recovered panics, no
+	// lets it lower the level.  What the binary relies on instead: GOTRACEBACK refused, RLIMIT_CORE 0, recovered panics, no
 	// production goroutines (internal/repocheck TestEveryGoStatementInProductionCodeIsAllowedAndRecovers), and the canary fault
 	// test in internal/transport.
 	debug.SetTraceback("none")
@@ -149,12 +151,12 @@ func cmdVersion(stdout io.Writer) int {
 
 func cmdBridge(args []string, h *bridge.Handler, stdin io.Reader) int {
 	if len(args) == 0 {
-		return h.Fail(wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge <gql|api-url|ensure-login|version|verify>"))
+		return h.Fail(wizerr.New(wizerr.Usage, "usage: wiz-graph-client bridge <gql|api-url|ensure-login|version>"))
 	}
 	if f, ok := stdin.(*os.File); ok {
 		h.Interactive = isTerminal(f) && isTerminal(os.Stderr)
 	}
-	return h.Run(args[0], args[1:])
+	return h.Run(args[0])
 }
 
 func cmdLogin(args []string, stdout, stderr io.Writer) error {
@@ -246,7 +248,7 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if ierr := json.Indent(&buf, data, "", "  "); ierr != nil {
 		return wizerr.New(wizerr.HTTPError, "response data is not valid JSON").WithDetail("kind", "response")
 	}
-	// the data may carry control characters inside strings; the output is ASCII JSON, so none reach the terminal.
+	// The data may carry control characters inside strings; the output is ASCII JSON, so none reach the terminal.
 	_, _ = stdout.Write(append(sanitize.ASCIIJSON(buf.Bytes()), '\n'))
 	return nil
 }

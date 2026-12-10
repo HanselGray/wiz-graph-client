@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -61,7 +63,7 @@ var gateExtra = map[string]bool{
 	"github.com/vektah/gqlparser/v2/lexer": true, "github.com/vektah/gqlparser/v2/parser": true,
 }
 
-// the per-package import allowlist.
+// The per-package import allowlist.
 func TestR5PerPackageImportAllowlist(t *testing.T) {
 	pkgs := listPackages(t)
 	if len(pkgs) < 14 {
@@ -118,7 +120,7 @@ func TestR5PerPackageImportAllowlist(t *testing.T) {
 	}
 }
 
-// RT5 / the control: the compiled non-stdlib set is exactly the documented one, and nothing banned is in the binary.
+// The compiled non-stdlib set is exactly the documented one, and nothing banned is in the binary.
 func TestR5CompiledDependencySetOfTheBinary(t *testing.T) {
 	deps := strings.Fields(goList(t, "-deps", "./cmd/wiz-graph-client"))
 	var external, banned, own []string
@@ -152,7 +154,7 @@ func TestR5CompiledDependencySetOfTheBinary(t *testing.T) {
 	}
 }
 
-// ---- AST rules: the controlg, the control --------------------------------------------------------------------------------------------
+// ---- AST rules --------------------------------------------------------------------------------------------
 type srcFile struct {
 	fset *token.FileSet // the set that parsed ast, for positions
 	path string         // repository-relative, slash form
@@ -202,16 +204,16 @@ func selector(n ast.Node) (string, string, bool) {
 	return id.Name, s.Sel.Name, true
 }
 
-func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
+func TestBannedConstructsDoNotAppear(t *testing.T) {
 	bannedSel := map[string]string{
-		"http.DefaultClient": "the control", "http.DefaultTransport": "the control", "http.Get": "the control", "http.Post": "the control", "http.PostForm": "the control",
-		"http.Head": "the control", "http.NewRequest": "the control (use NewRequestWithContext)", "http.DefaultServeMux": "the control", "http.ListenAndServe": "the control",
-		"os.Setenv": "the control", "os.Unsetenv": "the control", "os.Environ": "the control", "os.ExpandEnv": "the control", "os.Expand": "the control",
-		"strings.NewReplacer": "the control", "reflect.ValueOf": "the control", "reflect.TypeOf": "the control", "debug.PrintStack": "the control", "debug.Stack": "the control",
-		"runtime.Stack": "the control", "runtime.Caller": "the control", "debug.SetTraceback": "the control", "os.Exit": "exit statuses are set only in cmd/wiz-graph-client", "syscall.Exec": "the control", "syscall.ForkExec": "the control",
-		"syscall.StartProcess": "the control", "os.StartProcess": "the control", "os.Chmod": "the control", "os.Chown": "the control", "os.Lchown": "the control",
-		"os.WriteFile": "the control", "os.Create": "the control", "os.OpenFile": "the control", "os.ReadFile": "the control", "os.MkdirAll": "the control", "os.Mkdir": "the control",
-		"os.Rename": "the control", "os.Open": "the control", "ioutil.ReadFile": "the control", "ioutil.WriteFile": "the control",
+		"http.DefaultClient": "use the network only through internal/netio", "http.DefaultTransport": "use the network only through internal/netio", "http.Get": "use the network only through internal/netio", "http.Post": "use the network only through internal/netio", "http.PostForm": "use the network only through internal/netio",
+		"http.Head": "use the network only through internal/netio", "http.NewRequest": "use NewRequestWithContext", "http.DefaultServeMux": "use the network only through internal/netio", "http.ListenAndServe": "use the network only through internal/netio",
+		"os.Setenv": "the binary does not touch or list its environment", "os.Unsetenv": "the binary does not touch or list its environment", "os.Environ": "the binary does not touch or list its environment", "os.ExpandEnv": "the binary does not touch or list its environment", "os.Expand": "the binary does not touch or list its environment",
+		"strings.NewReplacer": "no dynamic dispatch, process spawning or text replacement", "reflect.ValueOf": "no dynamic dispatch, process spawning or text replacement", "reflect.TypeOf": "no dynamic dispatch, process spawning or text replacement", "debug.PrintStack": "no stack dumps", "debug.Stack": "no stack dumps",
+		"runtime.Stack": "no stack dumps", "runtime.Caller": "no stack dumps", "debug.SetTraceback": "no stack dumps", "os.Exit": "exit statuses are set only in cmd/wiz-graph-client", "syscall.Exec": "no dynamic dispatch, process spawning or text replacement", "syscall.ForkExec": "no dynamic dispatch, process spawning or text replacement",
+		"syscall.StartProcess": "no dynamic dispatch, process spawning or text replacement", "os.StartProcess": "no dynamic dispatch, process spawning or text replacement", "os.Chmod": "files are handled only by internal/securefs", "os.Chown": "files are handled only by internal/securefs", "os.Lchown": "files are handled only by internal/securefs",
+		"os.WriteFile": "files are handled only by internal/securefs", "os.Create": "files are handled only by internal/securefs", "os.OpenFile": "files are handled only by internal/securefs", "os.ReadFile": "files are handled only by internal/securefs", "os.MkdirAll": "files are handled only by internal/securefs", "os.Mkdir": "files are handled only by internal/securefs",
+		"os.Rename": "files are handled only by internal/securefs", "os.Open": "files are handled only by internal/securefs", "ioutil.ReadFile": "files are handled only by internal/securefs", "ioutil.WriteFile": "files are handled only by internal/securefs",
 	}
 	allowedSel := map[string]map[string]bool{ // a rule is waived only where it is the designed place
 		"os.Exit":            {"cmd/wiz-graph-client/main.go": true},
@@ -229,7 +231,7 @@ func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
 		"reflect.ValueOf":    {},
 		"debug.SetTraceback": {"cmd/wiz-graph-client/main.go": true},
 	}
-	bannedIdent := map[string]string{"InsecureSkipVerify": "the control", "MethodByName": "the control", "FieldByName": "the control", "Linkname": "the control"}
+	bannedIdent := map[string]string{"InsecureSkipVerify": "use the network only through internal/netio", "MethodByName": "no dynamic dispatch, process spawning or text replacement", "FieldByName": "no dynamic dispatch, process spawning or text replacement", "Linkname": "no dynamic dispatch, process spawning or text replacement"}
 	noFmtFormat := map[string]bool{"Sprintf": true, "Sprint": true, "Sprintln": true, "Errorf": true, "Fprintf": true, "Fprint": true, "Fprintln": true, "Printf": true, "Println": true, "Print": true}
 	gateBanned := map[string]bool{"strings.Builder": true, "bytes.Buffer": true, "strings.Replace": true, "strings.ReplaceAll": true, "bytes.Replace": true, "bytes.ReplaceAll": true}
 
@@ -262,7 +264,7 @@ func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
 			}
 			if c, ok := n.(*ast.CallExpr); ok {
 				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "panic" {
-					t.Errorf("%s: explicit panic() in non-test code (the control: panics are recovered, not raised)", f.path)
+					t.Errorf("%s: explicit panic() in non-test code (panics are recovered, not raised)", f.path)
 				}
 			}
 			return true
@@ -270,7 +272,7 @@ func TestR14R30R33BannedConstructsDoNotAppear(t *testing.T) {
 	}
 }
 
-// / the control: the only http.Client and http.Transport are in internal/netio; every request is a POST built with a context.
+// The only http.Client and http.Transport are in internal/netio; every request is a POST built with a context.
 func TestHTTPClientsAndRequestsOnlyInNetio(t *testing.T) {
 	sawPost := false
 	for _, f := range sources(t) {
@@ -353,7 +355,7 @@ func TestEnvironmentReadsAreAFixedNonCredentialSet(t *testing.T) {
 	}
 }
 
-// g: the gate and its helpers contain no recursion of their own.
+// The gate and its helpers contain no recursion of their own.
 func TestTheGateHasNoRecursion(t *testing.T) {
 	for _, f := range sources(t) {
 		if f.pkg != "internal/gate" {
@@ -376,7 +378,7 @@ func TestTheGateHasNoRecursion(t *testing.T) {
 	}
 }
 
-// nothing writes a token: no code in the binary prints with fmt/log, and stdout/stderr writes go through io.WriteString
+// Nothing writes a token: no code in the binary prints with fmt/log, and stdout/stderr writes go through io.WriteString
 // of sanitized text.  The structural half of that rule is the fmt ban above; this checks that error constructors never
 // receive a variable named like a token.
 func TestNoTokenVariableIsConcatenatedIntoAnError(t *testing.T) {

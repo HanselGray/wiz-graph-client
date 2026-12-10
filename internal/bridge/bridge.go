@@ -1,6 +1,8 @@
-// Package bridge is the binary side of the Python bridge protocol (design 3.5, the control, protocol version 1).
+// SPDX-License-Identifier: Apache-2.0
+
+// Package bridge is the machine interface of the binary, for wrapper programs written in any language (protocol version 1).
 //
-// Every old call is its own `wiz-graph-client bridge <op>` process: a JSON request on stdin, a JSON envelope on stdout, an exit
+// Every call is its own `wiz-graph-client bridge <op>` process: a JSON request on stdin, a JSON envelope on stdout, an exit
 // status from the stable code table, one human line on stderr.  All security controls run here, in the binary: the
 // read-only gate, the host allowlist, tokens, retries, the rate limit.  No op takes or returns a token.
 //
@@ -9,8 +11,7 @@
 //	gql           stdin {"protocol":1,"api_url":str|null,"query":str,"variables":obj|null,"operation_name":str|null}
 //	api-url       stdin {"protocol":1,"api_url":str|null}
 //	ensure-login  no stdin data; runs the device login when a terminal is attached and no valid token is cached
-//	version       handshake: protocol, version, revision, bridge_sha256 and bridge_pins (the embedded pins of the three bridge files)
-//	verify        --dir <absolute path of the wrapper directory>: hashes the pinned files there and prints one line per file (read-only)
+//	version       handshake: protocol, version and revision
 //
 // The api_url a bridge call passes is validated but never persisted.
 package bridge
@@ -63,7 +64,7 @@ func usage(msg string) *wizerr.Error {
 }
 
 // decode is the strict request reader: size cap, valid UTF-8, no duplicate keys, bounded depth, no unknown keys, a
-// protocol check.  This is the control fuzz target for the bridge decoder.
+// protocol check.  This is the fuzz target for the bridge decoder.
 func decode(data []byte, allowed map[string]bool) (*rawRequest, error) {
 	if len(data) > config.MaxRequestBytes {
 		return nil, wizerr.New(wizerr.LimitExceeded, "bridge request larger than "+strconv.Itoa(config.MaxRequestBytes)+" bytes")
@@ -149,7 +150,7 @@ type Handler struct {
 
 // Run executes one op and returns the process exit status.  It writes the envelope to Stdout and, on failure, one
 // sanitized human line to Stderr.
-func (h *Handler) Run(op string, args []string) int {
+func (h *Handler) Run(op string) int {
 	deadline := h.Deadline
 	if deadline == 0 {
 		deadline = config.CallDeadline
@@ -167,8 +168,6 @@ func (h *Handler) Run(op string, args []string) int {
 		err = h.ensureLogin(ctx)
 	case "version":
 		err = h.version()
-	case "verify":
-		return h.Verify(args) // prints lines, not an envelope; returns its own status
 	default:
 		err = wizerr.New(wizerr.Usage, "unknown bridge op: "+sanitize.String(op, 40))
 	}
@@ -244,9 +243,9 @@ func (h *Handler) gql(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// the 64 MiB page cap applies to the ESCAPED data, which is what crosses the bridge.  ASCIIJSON turns each
+	// The 64 MiB page cap applies to the ESCAPED data, which is what crosses the bridge.  ASCIIJSON turns each
 	// non-ASCII code point into \uXXXX (up to 3x for 2-byte characters), so a page that passed the raw cap can be larger
-	// than the bridge's stdout cap.  Refuse here, with the binary's own typed error, so the Python cap never trips first.
+	// than the caller's stdout cap.  Refuse here, with the binary's own typed error, so the caller's cap never trips first.
 	escaped := sanitize.ASCIIJSON(result)
 	if len(escaped) > config.MaxResponseBytes {
 		return wizerr.New(wizerr.LimitExceeded, "response larger than "+strconv.Itoa(config.MaxResponseBytes)+" bytes once escaped for the bridge")
@@ -306,13 +305,8 @@ func (h *Handler) ensureLogin(ctx context.Context) error {
 
 func (h *Handler) version() error {
 	info := version.Read()
-	pins, perr := EmbeddedPins()
-	if perr != nil {
-		return wizerr.New(wizerr.Internal, "the embedded bridge pins are malformed")
-	}
 	out, err := sanitize.Marshal(map[string]any{
 		"protocol": Protocol, "ok": true, "version": info.Version, "revision": info.Revision,
-		"bridge_sha256": pins[0].SHA256, "bridge_pins": PinMap(pins),
 	})
 	if err != nil {
 		return wizerr.New(wizerr.Internal, "cannot encode the response")

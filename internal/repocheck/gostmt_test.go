@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repocheck
 
 import (
@@ -8,13 +10,13 @@ import (
 	"testing"
 )
 
-// (corrected 2026-11-12): production code SHOULD NOT start goroutines, and any `go` statement it does add MUST recover at
+// Production code SHOULD NOT start goroutines, and any `go` statement it does add MUST recover at
 // the top of the goroutine, because a panic in a goroutine nobody recovers kills the process with a goroutine dump.  This
 // source check makes the rule mechanical: every `go` statement in the files linked into the binary must be on this list, and
 // the goroutine it starts must be a function literal whose first statement defers a function literal that calls recover().
 //
 // The list starts empty: production has no goroutines.  An entry is "<repository path>:<enclosing function>".  Adding one is a
-// change to a security-critical file (this directory is listed in SECURITY-CRITICAL.txt) and needs the differential review.
+// change to a security-critical file (this directory is listed in SECURITY-CRITICAL.txt) and needs careful review.
 var goStatementAllowlist = map[string]bool{}
 
 // goStatementProblems returns one line per `go` statement in f that breaks the rule above.
@@ -105,7 +107,7 @@ func TestEveryGoStatementInProductionCodeIsAllowedAndRecovers(t *testing.T) {
 			t.Fatalf("%s: its FileSet does not know the file", s.path)
 		}
 		for _, p := range goStatementProblems(s.fset, s.path, s.ast, goStatementAllowlist) {
-			t.Errorf("the control: %s", p)
+			t.Errorf("%s", p)
 		}
 	}
 	for k := range goStatementAllowlist {

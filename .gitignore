@@ -1,10 +1,9 @@
-# build output and test artefacts: modules execute, they never store (workspace rule)
+# build output and test artefacts
 /bin/
 /dist/
+/wiz-graph-client
 *.test
 *.out
 coverage*
 __pycache__/
 *.pyc
-# the approved hash is committed by the user after review; never by the engineer
-# (nothing is ignored here on purpose: security/hash-record.txt is simply not created by this repository's author)

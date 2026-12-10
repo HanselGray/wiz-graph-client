@@ -1,5 +1,4 @@
 {
- "source": "a sibling directory::test_gateway_detection_fixtures (abcdef0)",
  "cases": [
   {
    "name": "html 401",
@@ -11,7 +10,7 @@
    "gateway": true
   },
   {
-   "name": "html 403 proxy",
+   "name": "html 403 block page",
    "status": 403,
    "headers": {
     "Content-Type": "text/html; charset=utf-8"

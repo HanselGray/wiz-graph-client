@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package config
 
 import (
@@ -10,7 +12,7 @@ import (
 	"time"
 )
 
-// the review the fix: the review asked for debug.SetTraceback("none") so that an unrecoverable fault prints no
+// It is tempting to call debug.SetTraceback("none") so that an unrecoverable fault prints no
 // goroutine dump.  The runtime does not allow that: SetTraceback only raises the level.  This test re-executes the test
 // binary as a child that applies Hardening and then dies of an unrecovered panic in a goroutine, or of a stack overflow (a fatal
 // runtime error that no recover can catch), and pins what actually happens, so a Go release that changes it is noticed.
@@ -73,7 +75,7 @@ func TestSetTracebackNoneCannotLowerTheDefaultLevel(t *testing.T) {
 			t.Fatalf("control %s: the default runtime printed no goroutine dump:\n%s", kind, plain)
 		}
 		// Documented limit: the call has no effect on the default level.  If this assertion starts failing because the
-		// dump is gone, the limit is lifted: update the Hardening comment, docs/g1-traceability.md and the README.
+		// dump is gone, the limit is lifted: update the Hardening comment and the README.
 		if !strings.Contains(hardened, "goroutine ") {
 			t.Errorf("%s: SetTraceback(\"none\") now suppresses the dump; update the documented limit:\n%s", kind, hardened)
 		}
