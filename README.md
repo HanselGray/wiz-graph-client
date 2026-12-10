@@ -48,7 +48,34 @@ Go also reads `HOME`, `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_D
 
 ### Help for agents
 
-`wiz-graph-client help` prints the overview, about 0.7 KB, one line per command. `help <command>` prints one line per flag of that command. `help --json` (or `<command> --help --json`) prints one JSON line with every command, flag, type, default, input format, exit code and environment variable, so a program can load it once. The text help, the JSON help and the flag parser are built from the same table in `cmd/wiz-graph-client/spec.go`, so they cannot disagree.
+`wiz-graph-client help` prints the overview, about 1.1 KB, one line per command. `help <command>` prints one line per flag of that command. `help --json` (or `<command> --help --json`) prints one JSON line with every command, flag, type, default, input format, exit code and environment variable, so a program can load it once. The text help, the JSON help and the flag parser are built from the same table in `cmd/wiz-graph-client/spec.go`, so they cannot disagree.
+
+### Preset list commands
+
+Seven commands list common Wiz objects without a query file: `issues`, `vulns`, `accounts`, `projects`, `clusters`, `resource` and `graph-search`. Each one builds a fixed read-only query, sends every filter value as a GraphQL variable, and prints compact JSON. Every query still passes the read-only gate.
+
+```sh
+wiz-graph-client issues --severity critical,high --first 20
+wiz-graph-client vulns --cve CVE-2024-3094 --has-fix true --format tsv
+wiz-graph-client accounts --cloud aws --fields externalId,name,linkedProjects.name
+wiz-graph-client projects --search platform --count
+wiz-graph-client clusters --cloud azure --format jsonl
+wiz-graph-client resource --type virtual_machine --name web --first 10
+wiz-graph-client graph-search --type virtual_machine --where openToAllInternet:EQUALS:true --count
+```
+
+These flags work on every preset.
+
+| Flag | Effect |
+|---|---|
+| `--first N` | Returns N records, 50 by default. Pages of at most 500 are fetched until N is reached. |
+| `--all` | Returns every record, but stops at 100,000, says so on stderr and sets `"more":true`. It excludes `--first`. |
+| `--fields a,b` | Selects fields. Each name is checked against the command's field catalog, and `help <command>` lists them. The defaults are a small set. |
+| `--format` | `json` prints `{"total":N,"nodes":[...],"returned":M,"more":false}` page by page. `jsonl` prints one record per line and `tsv` prints a header row and one row per record. |
+| `--count` | Prints only the total, as a bare integer. |
+| `--check` | Builds and gates the query, prints it with its variables as JSON, and sends nothing. It needs no login. |
+
+`issues` and `vulns` return issues and findings with the status `OPEN` or `IN_PROGRESS` unless you pass `--status`, and `--status any` sends no status filter. A bad enum value fails locally with one line that lists the valid values. Paging stops early if Wiz sends a cursor it has already sent. For `graph-search`, Wiz caps `totalCount` at 10,000, and the output then carries `"capped":true`.
 
 ### Errors
 
@@ -142,6 +169,7 @@ internal/auth/            device flow, token cache, refresh
 internal/gate/            the read-only gate
 internal/transport/       retries, 429 handling, gateway detection, cross-process rate limit
 internal/bridge/          the bridge interface
+internal/preset/          preset list queries, field catalogs, paging and output formats
 internal/version/         build identity
 internal/repocheck/       module allowlist, hash and release checks (not linked into the binary)
 internal/testutil/        fake Wiz server and CONNECT proxy for tests (not linked into the binary)
