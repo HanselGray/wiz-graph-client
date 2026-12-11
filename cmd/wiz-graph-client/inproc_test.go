@@ -144,7 +144,7 @@ func TestInProcessBridge(t *testing.T) {
 	if st, out, _ := do(t, "", "bridge", "version"); st != 0 || !strings.Contains(out, `"protocol":1`) {
 		t.Fatalf("%d %q", st, out)
 	}
-	req := `{"protocol":1,"api_url":null,"query":"{ projects { totalCount } }","variables":null,"operation_name":null}`
+	req := `{"protocol":1,"query":"{ projects { totalCount } }","variables":null,"operation_name":null}`
 	if st, out, errs := do(t, req, "bridge", "gql"); st != 0 || !strings.Contains(out, `"ok":true`) || errs != "" {
 		t.Fatalf("%d %q %q", st, out, errs)
 	}

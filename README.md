@@ -165,12 +165,12 @@ Repository tests enforce several of these properties. They scan the source for b
 
 | Op | Request | Response |
 |---|---|---|
-| `gql` | `{"protocol":1,"api_url":null,"query":"...","variables":null,"operation_name":null}` | `{"protocol":1,"ok":true,"data":{...}}` |
+| `gql` | `{"protocol":1,"query":"...","variables":null,"operation_name":null}` | `{"protocol":1,"ok":true,"data":{...}}` |
 | `api-url` | `{"protocol":1,"api_url":null}` | `{"protocol":1,"ok":true,"api_url":"https://..."}` |
 | `ensure-login` | none | Starts the device login only when stdin and stderr are terminals. Otherwise it fails with `AUTH_REQUIRED`. |
 | `version` | none | `{"protocol":1,"ok":true,"version":"...","revision":"..."}` |
 
-An `api_url` in a bridge request is validated but never stored. Use `login --api-url` to store one.
+`gql` always uses the API URL stored by `login` for the profile (or `WIZ_API_URL`). A `gql` request that carries an `api_url` key, even `null`, is refused with a `USAGE` error. The `api-url` op validates an `api_url` but never stores it. Use `login --api-url` to store one.
 
 ## Verification
 

@@ -91,7 +91,7 @@ func (r result) fail(t *testing.T, code wizerr.Code) envelope {
 
 func gqlReq(query string, extra string) string {
 	q, _ := json.Marshal(query)
-	return `{"protocol":1,"api_url":"` + api + `","query":` + string(q) + extra + `}`
+	return `{"protocol":1,"query":` + string(q) + extra + `}`
 }
 
 // ---- gql ----------------------------------------------------------------------------------------------------------------------------
@@ -120,35 +120,34 @@ func TestGQLSuccessReturnsDataInAnASCIIEnvelope(t *testing.T) {
 	}
 }
 
-func TestGQLSendsTheBridgeAPIURLOnlyAfterValidationAndNeverPersistsIt(t *testing.T) {
+func TestGQLUsesTheStoredAPIURLAndRefusesAnAPIURLInTheRequest(t *testing.T) {
 	r := newRig(t)
 	r.f.Handle(func(w http.ResponseWriter, q *http.Request) { testutil.JSON(w, 200, map[string]any{"data": 1}) })
 	before := r.h.ReadCache(t)
-	other := `{"protocol":1,"api_url":"https://api.eu3.app.wiz.io/graphql","query":"{ a }"}`
-	if res := r.run("gql", other); res.status != 0 {
-		t.Fatalf("%v", res)
-	}
-	if r.f.Requests()[0].Host != "api.eu3.app.wiz.io" {
-		t.Fatalf("%v", r.f.Requests()[0].Host)
-	}
-	after := r.h.ReadCache(t)
-	if after["api_url"] != before["api_url"] {
-		t.Fatalf("a bridge call persisted its api_url: %v", after["api_url"])
-	}
-	// no api_url in the request: resolved from the cache, in the binary
-	r.f.Reset()
-	r.f.Handle(func(w http.ResponseWriter, q *http.Request) { testutil.JSON(w, 200, map[string]any{"data": 1}) })
+	// no api_url in the request: the URL stored by login is used, in the binary
 	if res := r.run("gql", `{"protocol":1,"query":"{ a }"}`); res.status != 0 {
 		t.Fatalf("%v", res)
 	}
-	// a foreign host never reaches the wire
+	if r.f.Requests()[0].Host != "api.us17.app.wiz.io" {
+		t.Fatalf("%v", r.f.Requests()[0].Host)
+	}
+	if after := r.h.ReadCache(t); after["api_url"] != before["api_url"] {
+		t.Fatalf("a bridge call changed the stored api_url: %v", after["api_url"])
+	}
+	// any api_url key is refused with a message that names the change, and nothing reaches the wire; the key counts even when
+	// it holds null, a stored URL, a foreign host or the wrong type
 	r.f.Reset()
-	for _, bad := range []string{"https://evil.com/graphql", "http://api.us17.app.wiz.io/graphql", "https://api.us17.app.wiz.io.evil.com/graphql", ""} {
-		res := r.run("gql", `{"protocol":1,"api_url":"`+bad+`","query":"{ a }"}`)
-		res.fail(t, wizerr.ConfigInvalid)
+	for _, v := range []string{`null`, `"` + api + `"`, `"https://api.eu3.app.wiz.io/graphql"`, `"https://evil.com/graphql"`, `""`, `5`} {
+		e := r.run("gql", `{"protocol":1,"api_url":`+v+`,"query":"{ a }"}`).fail(t, wizerr.Usage)
+		if !strings.Contains(e.Error.Message, "api_url is not accepted") || !strings.Contains(e.Error.Message, "stored by login") {
+			t.Fatalf("message does not explain the refusal: %q", e.Error.Message)
+		}
 	}
 	if len(r.f.Requests()) != 0 || len(r.f.Connects()) != 0 {
-		t.Fatal("traffic left for a rejected host")
+		t.Fatal("traffic left for a request that carried api_url")
+	}
+	if after := r.h.ReadCache(t); after["api_url"] != before["api_url"] {
+		t.Fatalf("a refused request changed the stored api_url: %v", after["api_url"])
 	}
 }
 
@@ -217,18 +216,18 @@ func toJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 func TestAuthRequiredEnvelopesCarryTheKind(t *testing.T) {
 	r := newRig(t)
-	_ = os.Remove(r.h.Cache)
+	r.h.WriteCache(t, map[string]any{"api_url": api}) // the URL stored by login, and no token
 	e := r.run("gql", gqlReq("{ a }", "")).fail(t, wizerr.AuthRequired)
 	if e.Error.Detail["kind"] != "not_authenticated" || e.Error.Message != testutil.ErrorCases(t)["auth.not_authenticated"].Error.Message {
 		t.Fatalf("%+v", e.Error)
 	}
-	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "client_id": "c"})
+	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "client_id": "c", "api_url": api})
 	e = r.run("gql", gqlReq("{ a }", "")).fail(t, wizerr.AuthRequired)
 	if e.Error.Detail["kind"] != "no_refresh_token" || e.Error.Message != testutil.ErrorCases(t)["auth.no_refresh_token"].Error.Message {
 		t.Fatalf("%+v", e.Error)
 	}
 	// the refresh happens inside the binary and a gateway answer to it is a GATEWAY_BLOCK with where=refresh
-	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "refresh_token": "R", "client_id": "c"})
+	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "refresh_token": "R", "client_id": "c", "api_url": api})
 	r.f.Handle(func(w http.ResponseWriter, q *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Via", "1.1 proxy")
@@ -239,7 +238,7 @@ func TestAuthRequiredEnvelopesCarryTheKind(t *testing.T) {
 	if e.Error.Message != want.Message || e.Error.Detail["where"] != "refresh" {
 		t.Fatalf("%+v", e.Error)
 	}
-	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "refresh_token": "R", "client_id": "c"})
+	r.h.WriteCache(t, map[string]any{"access_token": testutil.ExpiredJWT("O"), "refresh_token": "R", "client_id": "c", "api_url": api})
 	r.f.Handle(func(w http.ResponseWriter, q *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		w.Header().Set("Set-Cookie", "wiz-session-id=1")
@@ -287,6 +286,8 @@ func TestDecoderRejects(t *testing.T) {
 		{"query missing", `{"protocol":1}`, wizerr.Usage},
 		{"query null", `{"protocol":1,"query":null}`, wizerr.Usage},
 		{"api_url not a string", `{"protocol":1,"query":"{ a }","api_url":5}`, wizerr.Usage},
+		{"api_url null", `{"protocol":1,"query":"{ a }","api_url":null}`, wizerr.Usage},
+		{"api_url a string", `{"protocol":1,"query":"{ a }","api_url":"https://api.us17.app.wiz.io/graphql"}`, wizerr.Usage},
 		{"operation_name not a string", `{"protocol":1,"query":"{ a }","operation_name":[]}`, wizerr.Usage},
 		{"variables an array", `{"protocol":1,"query":"{ a }","variables":[1]}`, wizerr.Usage},
 		{"variables a string", `{"protocol":1,"query":"{ a }","variables":"x"}`, wizerr.Usage},
@@ -321,8 +322,8 @@ func TestDecoderRejects(t *testing.T) {
 func TestDecoderAccepts(t *testing.T) {
 	good := []string{
 		`{"protocol":1,"query":"{ a }"}`,
-		`{"protocol":1,"api_url":null,"query":"{ a }","variables":null,"operation_name":null}`,
-		`{"protocol":1,"api_url":"https://api.us17.app.wiz.io/graphql","query":"query Q { a }","variables":{"a":{"b":[1,2,{"c":null}]}},"operation_name":"Q"}`,
+		`{"protocol":1,"query":"{ a }","variables":null,"operation_name":null}`,
+		`{"protocol":1,"query":"query Q { a }","variables":{"a":{"b":[1,2,{"c":null}]}},"operation_name":"Q"}`,
 		` {"protocol" : 1 , "query" : "{ a }" } `,
 	}
 	for _, g := range good {
@@ -345,7 +346,7 @@ func TestDecoderAccepts(t *testing.T) {
 
 func FuzzBridgeDecoder(f *testing.F) {
 	for _, s := range []string{
-		`{"protocol":1,"query":"{ a }"}`, `{"protocol":1,"api_url":null,"query":"q","variables":{"a":[1]},"operation_name":"x"}`,
+		`{"protocol":1,"query":"{ a }"}`, `{"protocol":1,"query":"q","variables":{"a":[1]},"operation_name":"x"}`, `{"protocol":1,"api_url":null,"query":"q"}`,
 		`{"protocol":1,"query":"{ a }","query":"b"}`, `[]`, ``, `{"protocol":2}`, `{"protocol":1,"query":5}`, "{\"protocol\":1,\"query\":\"\xff\"}",
 		`{"protocol":1,"query":"{ a }","variables":[1]}`, `{"protocol":1,"query":"{ a }","token":"t"}`,
 	} {

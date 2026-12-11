@@ -382,7 +382,7 @@ func TestLoginRunsTheDeviceFlowAndCachesTokens(t *testing.T) {
 // ---- bridge, real processes ----------------------------------------------------------------------------------------------------------------
 func bridgeGQL(t *testing.T, query string) (out, map[string]any) {
 	t.Helper()
-	req, _ := json.Marshal(map[string]any{"protocol": 1, "api_url": nil, "query": query, "variables": map[string]any{"first": 1}, "operation_name": nil})
+	req, _ := json.Marshal(map[string]any{"protocol": 1, "query": query, "variables": map[string]any{"first": 1}, "operation_name": nil})
 	r := wiz(t, nil, string(req), "bridge", "gql")
 	var env map[string]any
 	if err := json.Unmarshal([]byte(r.stdout), &env); err != nil {

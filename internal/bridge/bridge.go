@@ -8,12 +8,13 @@
 //
 // Ops:
 //
-//	gql           stdin {"protocol":1,"api_url":str|null,"query":str,"variables":obj|null,"operation_name":str|null}
+//	gql           stdin {"protocol":1,"query":str,"variables":obj|null,"operation_name":str|null}
 //	api-url       stdin {"protocol":1,"api_url":str|null}
 //	ensure-login  no stdin data; runs the device login when a terminal is attached and no valid token is cached
 //	version       handshake: protocol, version and revision
 //
-// The api_url a bridge call passes is validated but never persisted.
+// gql always uses the API URL stored by login for the profile; a gql request that carries api_url is refused.  The
+// api-url op's api_url is validated but never persisted.
 package bridge
 
 import (
@@ -40,7 +41,6 @@ const Protocol = version.ProtocolVersion
 
 // GQLRequest is a decoded `bridge gql` request.
 type GQLRequest struct {
-	APIURL        *string
 	Query         string
 	Variables     json.RawMessage // nil, "null" or a JSON object
 	OperationName *string
@@ -84,6 +84,9 @@ func decode(data []byte, allowed map[string]bool) (*rawRequest, error) {
 		return nil, usage("the request must be a JSON object")
 	}
 	for k := range obj {
+		if k == "api_url" && !allowed[k] {
+			return nil, usage("api_url is not accepted here: the bridge uses the API URL stored by login (login --api-url)")
+		}
 		if !allowed[k] {
 			return nil, usage("unknown key " + sanitize.String(k, 40))
 		}
@@ -106,7 +109,7 @@ func decode(data []byte, allowed map[string]bool) (*rawRequest, error) {
 }
 
 var (
-	gqlKeys    = map[string]bool{"protocol": true, "api_url": true, "query": true, "variables": true, "operation_name": true}
+	gqlKeys    = map[string]bool{"protocol": true, "query": true, "variables": true, "operation_name": true}
 	apiURLKeys = map[string]bool{"protocol": true, "api_url": true}
 )
 
@@ -125,7 +128,7 @@ func DecodeGQLRequest(data []byte) (*GQLRequest, error) {
 			return nil, usage("variables must be an object or null")
 		}
 	}
-	return &GQLRequest{APIURL: req.APIURL, Query: *req.Query, Variables: req.Variables, OperationName: req.OperationName}, nil
+	return &GQLRequest{Query: *req.Query, Variables: req.Variables, OperationName: req.OperationName}, nil
 }
 
 // DecodeAPIURLRequest decodes the stdin of `bridge api-url`.
@@ -233,12 +236,7 @@ func (h *Handler) gql(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	apiURL := func() (string, error) {
-		if req.APIURL != nil {
-			return config.ValidateAPIURL(*req.APIURL, false) // validated, never persisted
-		}
-		return a.ResolveAPIURL("")
-	}
+	apiURL := func() (string, error) { return a.ResolveAPIURL("") }
 	result, err := transport.New(a, apiURL, limiter).Gql(ctx, req.Query, req.Variables, req.OperationName)
 	if err != nil {
 		return err

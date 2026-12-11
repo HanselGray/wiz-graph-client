@@ -543,9 +543,25 @@ func queryText(v any, n *yaml.Node) (string, *Error) {
 	return doc, nil
 }
 
+// maxKeyDistance is how far a first key may be from query, variables or operation and still read as a misspelling of it.  An
+// adjacent transposition (qeury) costs 2.
+const maxKeyDistance = 2
+
+// nearKey is true when key is a valid key or a misspelling of one: within maxKeyDistance edits of it, ignoring case.  The length
+// check keeps a long word from reaching the edit-distance loop.
+func nearKey(key string) bool {
+	k := strings.ToLower(key)
+	for _, v := range validKey {
+		if len(k) >= len(v)-maxKeyDistance && len(k) <= len(v)+maxKeyDistance && distance(k, v) <= maxKeyDistance {
+			return true
+		}
+	}
+	return false
+}
+
 // suggest is `; did you mean "query"?` for a key within edit distance 2 of a valid one, or "".
 func suggest(key string) string {
-	best, bestD := "", 3
+	best, bestD := "", maxKeyDistance+1
 	for _, v := range validKey {
 		if d := distance(strings.ToLower(key), v); d < bestD {
 			best, bestD = v, d
@@ -593,9 +609,12 @@ func (q *Query) VariableNames() []string {
 }
 
 // Detect decides from the content whether src is a spec or GraphQL.  It is a spec when, after blanks and comments, it starts with
-// a "---" line, or with a mapping whose first key is query, variables or operation: written bare or quoted, with or without the
-// braces.  Inside braces the colon must also be followed by something that cannot start a GraphQL name, which keeps the shorthand
-// query "{ query: projects { id } }", where query is an alias, on the GraphQL side.  Everything else is GraphQL.
+// a "---" line, or with a mapping whose first key is query, variables or operation, or a misspelling of one (within
+// maxKeyDistance edits, ignoring case, so querry: and Varibles: read as a spec with a mistake, which Parse then reports with a
+// suggestion): written bare or quoted, with or without the braces.  Without braces, a name followed by a colon at the start of the
+// file is never GraphQL, which has no document that starts that way.  Inside braces the colon must also be followed by something
+// that cannot start a GraphQL name, which keeps the shorthand query "{ query: projects { id } }", where query is an alias, on the
+// GraphQL side, and so is "{ quer: projects { id } }".  Everything else is GraphQL.
 func Detect(src []byte) bool {
 	src = bytes.TrimPrefix(src, []byte("\xEF\xBB\xBF"))
 	i := skipBlank(src, 0)
@@ -610,7 +629,7 @@ func Detect(src []byte) bool {
 		i = skipBlank(src, i+1)
 	}
 	key, j := readKey(src, i)
-	if !(key == "query" || key == "variables" || key == "operation") {
+	if !nearKey(key) {
 		return false
 	}
 	for j < len(src) && src[j] == ' ' {
@@ -623,6 +642,9 @@ func Detect(src []byte) bool {
 		return true
 	}
 	k := skipBlank(src, j+1)
+	for k < len(src) && src[k] == ',' { // a comma is white space in GraphQL: "{ quer: , a }" is an alias of a
+		k = skipBlank(src, k+1)
+	}
 	if k >= len(src) {
 		return true
 	}

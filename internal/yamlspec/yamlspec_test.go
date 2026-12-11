@@ -4,12 +4,15 @@ package yamlspec
 
 import (
 	"bytes"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/parser"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/HanselGray/wiz-graph-client/internal/gate"
@@ -76,7 +79,7 @@ func TestKYAMLBlockAndJSONSpecsDecodeToTheSameQuery(t *testing.T) {
 func TestGraphQLStaysGraphQL(t *testing.T) {
 	for _, in := range []string{
 		`{ projects(first: 1) { nodes { id } } }`, `query Q { a }`, "# c\n{ a }", `{ query { id } }`, `{ query: projects { id } }`, `{ operation: x { id } }`,
-		`{ "query": projects }`, `{ queryx: "a" }`, `{ __typename }`, `mutation { a }`, "",
+		`{ "query": projects }`, `{ __typename }`, `mutation { a }`, "",
 	} {
 		q, err := Load([]byte(in))
 		if err != nil || q.Form != "graphql" || q.Doc != in {
@@ -89,6 +92,138 @@ func TestGraphQLStaysGraphQL(t *testing.T) {
 	} {
 		if !Detect([]byte(in)) {
 			t.Errorf("%q should be a spec", in)
+		}
+	}
+}
+
+// validGraphQL is true when gqlparser reads src as an executable document or as type-system definitions.
+func validGraphQL(src string) bool {
+	in := &ast.Source{Name: "t", Input: src}
+	if _, err := parser.ParseQueryWithTokenLimit(in, 100000); err == nil {
+		return true
+	}
+	_, err := parser.ParseSchema(in)
+	return err == nil
+}
+
+// A first key that is a misspelling of query, variables or operation reads as a spec with a mistake, and Load reports it with the
+// did-you-mean error instead of sending the text to the gate as GraphQL.
+func TestMisspelledFirstKeyReadsAsASpecWithADidYouMean(t *testing.T) {
+	for _, c := range []struct{ in, hint string }{
+		{"querry: \"{ a }\"\n", "query"}, {"quer: \"{ a }\"\n", "query"}, {"qeury: \"{ a }\"\n", "query"}, {"Query: \"{ a }\"\n", "query"},
+		{"QUERY: \"{ a }\"\n", "query"}, {"quer: |\n  { a }\n", "query"}, {"# c\nquerry: x\n", "query"},
+		{"varibles:\n  a: 1\nquery: x\n", "variables"}, {"variable: { a: 1 }\n", "variables"}, {"vairables: { a: 1 }\n", "variables"},
+		{"opration: A\nquery: x\n", "operation"}, {"operaton: A\n", "operation"}, {"Operations: A\n", "operation"},
+		{`{ querry: "{ a }" }`, "query"}, {`{ varibles: { a: 1 } }`, "variables"}, {`{ "querry": "{ a }" }`, "query"}, {`{"quer":"{ a }"}`, "query"},
+		{"'querry': x\n", "query"}, {"\"querry\" : x\n", "query"}, {"\xEF\xBB\xBFquerry: x\n", "query"}, {"{\n  querry: [\"{ a }\"],\n}", "query"},
+	} {
+		if !Detect([]byte(c.in)) {
+			t.Errorf("%q: not detected as a spec", c.in)
+			continue
+		}
+		_, err := Load([]byte(c.in))
+		if err == nil {
+			t.Errorf("%q: accepted", c.in)
+			continue
+		}
+		msg := err.Error()
+		if c.hint != "" && !strings.Contains(msg, "unknown field") && !strings.Contains(msg, "missing field") {
+			t.Errorf("%q: %q", c.in, msg)
+		}
+		if c.hint != "" && strings.Contains(msg, "unknown field") && !strings.Contains(msg, fmt.Sprintf("did you mean %q?", c.hint)) {
+			t.Errorf("%q: %q lacks the suggestion %q", c.in, msg, c.hint)
+		}
+		if strings.Contains(msg, "document refused") || strings.Contains(msg, "unexpected") {
+			t.Errorf("%q: read as GraphQL: %q", c.in, msg)
+		}
+	}
+	// the one the issue was about
+	_, err := Load([]byte("querry: \"{ a }\"\n"))
+	if err == nil || !strings.Contains(err.Error(), `1:1: unknown field (valid: query, variables, operation); did you mean "query"?`) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// Valid GraphQL is never read as a spec, whatever the first word is: shorthand queries, aliases that are near a spec key,
+// anonymous and named operations, comments and commas first, type-system definitions.
+func TestNearMissDetectionNeverTakesValidGraphQL(t *testing.T) {
+	docs := []string{
+		`{ query { id } }`, `{ query: projects { id } }`, `{ quer: projects { id } }`, `{ querry: projects { id } }`, `{ Query: projects { id } }`,
+		`{ varibles: projects { id } }`, `{ variable: projects { id } }`, `{ opration: projects { id } }`, `{ operations: projects { id } }`,
+		"{ quer:\n  projects { id } }", "{ quer: # why\n  projects { id } }", `{ quer: , projects { id } }`, `{ quer:,,projects }`,
+		`{ quer : projects { id } }`, `{ quer: a, querry: b, queries: c }`, `query { a }`, `query { quer: a }`, `query Q { a }`, `query Q($a: Int) { a(x: $a) }`,
+		`query($a: Int) { a }`, "query\n{ a }", "query (\n$a: Int) { a }", `mutation { a }`, `subscription { a }`, `fragment F on T { a }`,
+		"# querry: x\n{ a }", "# c\nquery { a }", "{ a(querry: 1) }", `{ a(quer: "x") }`, `{ a { quer: b } }`, `{ ...F } fragment F on T { querry: a }`,
+		`type Query { a: Int }`, `extend type Query { quer: Int }`, `"""query: x""" type A { a: Int }`, `"querry" type A { a: Int }`, `schema { query: Query }`,
+		`input I { querry: Int, variable: Int }`, `interface I { operations: Int }`, `{ __typename }`, `{ queryx: projects }`,
+		`query Q($v: Int) { quer: a(x: $v) }`, "\xEF\xBB\xBF{ quer: a }",
+	}
+	for _, d := range docs {
+		valid := validGraphQL(d)
+		if Detect([]byte(d)) && valid {
+			t.Errorf("valid GraphQL read as a spec: %q", d)
+		}
+		if !valid { // an entry that is not valid GraphQL would hide a gap in this test
+			t.Errorf("test document is not valid GraphQL: %q", d)
+		}
+		q, err := Load([]byte(d))
+		if err != nil || q.Form != "graphql" || q.Doc != d {
+			t.Errorf("%q: %+v %v", d, q, err)
+		}
+	}
+}
+
+// The differential: every spelling within maxKeyDistance of a spec key, as a field alias in shorthand and as a bare first key, with
+// each of the values that can follow.  A document the GraphQL parser accepts must not be a spec.
+func TestNearMissDetectionDifferentialAgainstTheGraphQLParser(t *testing.T) {
+	alphabet := "queryvaibnopt"
+	var words []string
+	for _, w := range validKey {
+		words = append(words, w)
+		for i := 0; i <= len(w); i++ {
+			for _, c := range alphabet {
+				words = append(words, w[:i]+string(c)+w[i:]) // an insertion
+				if i < len(w) {
+					words = append(words, w[:i]+string(c)+w[i+1:]) // a substitution
+				}
+			}
+			if i < len(w) {
+				words = append(words, w[:i]+w[i+1:]) // a deletion
+			}
+			if i+1 < len(w) {
+				words = append(words, w[:i]+string(w[i+1])+string(w[i])+w[i+2:]) // a transposition
+			}
+		}
+		words = append(words, strings.ToUpper(w), strings.ToUpper(w[:1])+w[1:])
+	}
+	values := []string{"projects { id }", "projects", "\"{ a }\"", "[\"{ a }\"]", "{ a: 1 }", "$v", "", ", a", "# c\n a", "...F", "5"}
+	detected, valid := 0, 0
+	for _, w := range words {
+		for _, v := range values {
+			for _, doc := range []string{"{ " + w + ": " + v + " }", w + ": " + v, "{\n" + w + ":\n" + v + "\n}", "{ " + w + " : " + v + " }"} {
+				d, ok := Detect([]byte(doc)), validGraphQL(doc)
+				if d && ok {
+					t.Fatalf("valid GraphQL read as a spec: %q", doc)
+				}
+				if d {
+					detected++
+				}
+				if ok {
+					valid++
+				}
+			}
+		}
+	}
+	if detected < 1000 || valid < 100 {
+		t.Fatalf("the differential did not exercise both sides: %d detected, %d valid", detected, valid)
+	}
+}
+
+// A word that is not near a spec key is not read as one, so an ordinary first key stays with the gate.
+func TestFarKeysStayGraphQL(t *testing.T) {
+	for _, in := range []string{"foo: 1", "queryxxx: 1", "queries: 1", "q: 1", "qu: 1", "var: 1", "vars: 1", "oper: 1", "op: 1", "paginate: {}", "type: x", "mutation: x", strings.Repeat("query", 4000) + ": x", `{ "": 1 }`} {
+		if Detect([]byte(in)) {
+			t.Errorf("%q read as a spec", in)
 		}
 	}
 }
@@ -495,6 +630,7 @@ var seeds = []string{
 	"{ query: \"x\", variables: { a: [1, 2.5, null, true, \"s\"] }, operation: \"X\" }", "---\n", "query: !!str 1", "query: x\nvariables: { <<: 1 }",
 	"query: |\n  { a }\n", "# c\nquery: >\n  { a }\n", "query: 'x'\nvariables: {a: .inf}", "\xEF\xBB\xBFquery: x", "query: \"\\u00e9\\ud83d\"",
 	strings.Repeat("[", 300), "query: x\nvariables: " + strings.Repeat("{a: ", 30), "? a\n: b", "query: x\r\nvariables:\r\n  a: 1\r\n",
+	"querry: \"{ a }\"", "{ quer: a }", "{ quer: , a }", "{ Querry: \"x\" }", "varibles: { a: 1 }", "opration: X", "{ quer: # c\n a }", "qeury: x",
 	"query: x\nvariables: { a: ! 12, b: 0123, c: 1_000, d: 0x1F, e: 1e999 }", "{\"query\":\"x\",\"variables\":{\"s\":\"x\",\"n\":1e999}}",
 }
 
@@ -504,6 +640,9 @@ func FuzzQuerySpec(f *testing.F) {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, in []byte) {
+		if len(in) <= MaxBytes && Detect(in) && utf8.Valid(in) && validGraphQL(string(in)) {
+			t.Fatalf("valid GraphQL read as a spec: %q", in) // the detection differential
+		}
 		q, err := Load(in)
 		if err != nil {
 			e, ok := err.(*Error)
