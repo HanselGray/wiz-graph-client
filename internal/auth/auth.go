@@ -508,8 +508,13 @@ func (a *Auth) Login(ctx context.Context, opt LoginOptions) error {
 	if wait < 0 {
 		wait = 0
 	}
+	// The link is shown to a person who then signs in with SSO, so it is checked like a destination: a link to a look-alike host
+	// is refused, not printed.
+	if verify, err = config.ValidateVerificationURL(verify); err != nil {
+		return err
+	}
 	say(opt.Out, "\n  Open this URL in your browser, log in via SSO, and click Authorize:\n\n")
-	say(opt.Out, "      "+sanitize.Short(verify)+"\n\n")
+	say(opt.Out, "      "+verify+"\n\n")
 	say(opt.Out, "  Waiting for authorization (up to "+strconv.Itoa(wait)+"s)...\n")
 
 	deadline := a.clock().Add(time.Duration(wait) * time.Second)

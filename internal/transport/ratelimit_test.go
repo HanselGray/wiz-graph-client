@@ -282,3 +282,53 @@ func holdLock(path string, held, release chan struct{}) error {
 		return nil
 	})
 }
+
+// A caller that is cancelled while it waits keeps its slot, so a thousand of them used to push the next free slot eight minutes out.
+func TestCancelledCallersGiveTheirSlotsBack(t *testing.T) {
+	l, _, _ := rateRig(t, "2")
+	l.sleep = func(ctx context.Context, d time.Duration) error { return context.Canceled }
+	for i := 0; i < 1000; i++ {
+		_ = l.Wait(context.Background())
+	}
+	var waited time.Duration
+	l.sleep = func(ctx context.Context, d time.Duration) error { waited = d; return nil }
+	if err := l.Wait(context.Background()); err != nil || waited != 0 {
+		t.Fatalf("the next caller waited %v (%v) behind cancelled callers", waited, err)
+	}
+}
+
+// A slot is given back only by the last caller: one that has someone queued behind it keeps its slot, so nobody is served twice.
+func TestASlotWithACallerBehindItIsNotGivenBack(t *testing.T) {
+	l, sleeps, _ := rateRig(t, "2")
+	live := l.sleep
+	l.sleep = func(ctx context.Context, d time.Duration) error { return context.Canceled }
+	_ = l.Wait(context.Background()) // slot 0, cancelled, given back: the next caller gets slot 0 again
+	l.sleep = live
+	_ = l.Wait(context.Background()) // slot 0
+	_ = l.Wait(context.Background()) // slot 0.5 s
+	if want := []time.Duration{0, 500 * time.Millisecond}; len(*sleeps) != 2 || (*sleeps)[0] != want[0] || (*sleeps)[1] != want[1] {
+		t.Fatalf("%v", *sleeps)
+	}
+}
+
+// Slots held by processes that were killed cannot be given back.  A caller that would wait behind them for more than two minutes gets
+// an error instead of a long sleep.
+func TestABacklogOfDeadSlotsIsRefusedInsteadOfSlept(t *testing.T) {
+	l, sleeps, now := rateRig(t, "2")
+	state := strconv.FormatInt(now.Add(5*time.Minute).UnixNano(), 10) + " " + strconv.FormatInt(now.UnixNano(), 10) + "\n"
+	if err := securefs.WritePrivateFile(l.path, []byte(state), "rate limit state"); err != nil {
+		t.Fatal(err)
+	}
+	err := l.Wait(context.Background())
+	if wizerr.CodeOf(err) != wizerr.Deadline || len(*sleeps) != 0 {
+		t.Fatalf("want DEADLINE and no sleep, got %v after %v", err, *sleeps)
+	}
+	// a backlog that a live queue could produce is still waited for
+	state = strconv.FormatInt(now.Add(time.Minute).UnixNano(), 10) + " " + strconv.FormatInt(now.UnixNano(), 10) + "\n"
+	if err := securefs.WritePrivateFile(l.path, []byte(state), "rate limit state"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Wait(context.Background()); err != nil || len(*sleeps) != 1 || (*sleeps)[0] != time.Minute {
+		t.Fatalf("%v %v", err, *sleeps)
+	}
+}

@@ -37,8 +37,8 @@ type Home struct {
 	Cache string // the token cache path
 }
 
-// NewHome creates a private state directory and points WIZ_TOKEN_CACHE at it.  Rate limiting is turned off unless a
-// test turns it on.
+// NewHome creates a private state directory and points WIZ_TOKEN_CACHE at it.  When a fake is running (Main), config.json in the
+// directory names its proxy and CA.  Rate limiting is turned off unless a test turns it on.
 func NewHome(t testing.TB) *Home {
 	t.Helper()
 	root := t.TempDir()
@@ -47,6 +47,11 @@ func NewHome(t testing.TB) *Home {
 		t.Fatal(err)
 	}
 	h := &Home{Dir: dir, Cache: filepath.Join(dir, "tokens.json")}
+	if Default != nil {
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), Default.ConfigJSON(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv("WIZ_TOKEN_CACHE", h.Cache)
 	t.Setenv("HOME", root)
 	t.Setenv("WIZ_RATE_LIMIT_RPS", "0")

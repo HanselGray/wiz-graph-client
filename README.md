@@ -44,7 +44,20 @@ The client reads these environment variables, and none of them holds a credentia
 | `WIZ_API_URL` | Sets the GraphQL endpoint. |
 | `WIZ_RATE_LIMIT_RPS` | Requests per second across all processes. The default is 2 and 0 turns the limiter off. |
 
-Go also reads `HOME`, `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`.
+Go also reads `HOME`, and by default it honours the standard network variables `HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`.
+
+### Proxy, CA bundle and strict mode
+
+By default the client behaves like any Go command line tool and follows those variables. Three optional keys in `~/.wiz/config.json` (the file `init` writes, mode 0600; `init` keeps them) change that.
+
+```json
+{"version": 1, "proxy_url": "http://proxy.example.net:3128", "ca_file": "/etc/ssl/corp-ca.pem", "strict_network": true}
+```
+
+* `proxy_url` pins the proxy and wins over `HTTPS_PROXY`. It is `http://` or `https://` with a host and an optional port, and no credentials.
+* `ca_file` is a PEM bundle that is added to the trust roots. It must be owned by root or by you and writable by nobody else.
+* A bad value stops the request instead of falling back to a direct connection. TLS verification stays on.
+* `strict_network: true` takes the proxy and the CA only from `config.json`. The client then refuses to start while `HTTPS_PROXY`, `https_proxy`, `SSL_CERT_FILE` or `SSL_CERT_DIR` is set to anything the file does not repeat, and `SSL_CERT_DIR` is always refused. Use it when you run the binary under an agent or a wrapper that you do not fully trust with the environment: a process that controls `HTTPS_PROXY` plus `SSL_CERT_FILE` can read the bearer and refresh tokens. The key is read only from `config.json`, because a flag or a variable would be set by the party it guards against.
 
 ### Query files in KYAML, YAML or JSON
 
@@ -75,11 +88,11 @@ variables:
   first: 5
 ```
 
-The reader is `go.yaml.in/yaml/v3` into a node tree, which `internal/yamlspec` walks itself. It refuses a second document, anchors, aliases, `<<` merge keys, tags outside the core schema, keys that are not strings, duplicate keys, NaN and infinity, integers outside int64, nesting over 20 levels and files over 256 KiB. Untagged scalars follow the core schema, so `no` and `on` stay strings. A refusal is one line with the file name, the line and column when the YAML reader gives them, the path of the value and the problem:
+A file that is valid JSON is read by the strict JSON reader, which keeps strings and numbers exactly as written. Any other YAML goes through `go.yaml.in/yaml/v3` into a node tree, which `internal/yamlspec` walks itself. Both refuse a second document, anchors, aliases, `<<` merge keys, tags outside the core schema and the bare `!` tag, keys that are not strings, duplicate keys, nesting over 20 levels (16 inside `variables`) and files over 256 KiB. YAML scalars are typed with the YAML 1.2 core-schema patterns, so `no` and `on` stay strings. Integers are decimal, `0o` octal or `0x` hex and must fit int64, and NaN and infinity are refused. Text that looks like a number but is not one in the core schema, or does not fit (`0123`, `1_000`, `0b101`, `0X1F`, `-0x1f`, `1e999`), is refused with a hint to quote it, because other readers give it another value. A file that starts with a `%` directive, a tag, an anchor or UTF-16 text is not detected as a spec; it is read as GraphQL and the gate refuses it. A refusal is one line with the file name, the line and column when the reader gives them, the top-level field and the problem. It never repeats text from the file:
 
 ```text
-wiz-graph-client: USAGE: query: spec.yaml:5:5: variables.filter: duplicate key "severity"; keep one
-wiz-graph-client: USAGE: query: spec.yaml:2:1: unknown field "variabels" (valid: query, variables, operation); did you mean "variables"?
+wiz-graph-client: USAGE: query: spec.yaml:5:5: variables: duplicate key; keep one
+wiz-graph-client: USAGE: query: spec.yaml:2:1: unknown field (valid: query, variables, operation); did you mean "variables"?
 ```
 
 Setting variables in the file and with `--vars`, or the operation in the file and with `--op`, is a usage error; the two are never merged. `query --check -f <file>` works on every form, needs no login and opens no connection. It prints one JSON line that names the form it found (`graphql`, `yaml` or `json`), the operation and the variable names, followed by the gated query and the variables.
@@ -132,15 +145,16 @@ The gate is the part to read first. Everything else exists to keep a token and a
 * The read-only gate parses each document with `gqlparser` and checks the parse tree. It rejects any document that contains a mutation or a subscription, a second operation, or an `operationName` that selects a different operation. It never decides from a substring search. It also refuses a few constructs where `gqlparser` reads more leniently than the GraphQL specification, for example a number directly followed by a name.
 * The gate caps documents at 256 KiB, 32 levels of nesting and 50,000 tokens. It serializes each accepted document once, and the bytes that were checked are the bytes that go on the wire.
 * No flag, option or environment variable accepts a token. The client reads and writes tokens only in the cache file.
-* Only one network package exists. It sends HTTPS POST requests to `auth.app.wiz.io` and to hosts under `app.wiz.io` with the path `/graphql`. It checks the URL again at the point of sending, so no caller can bypass the allowlist.
+* Only one network package exists. It sends HTTPS POST requests to `auth.app.wiz.io` and to `api.<data-centre>.app.wiz.io` with the path `/graphql`; no other name under `app.wiz.io` receives a token. It checks the URL again at the point of sending, so no caller can bypass the allowlist.
 * The HTTP client never follows a redirect. A 3xx response becomes a typed error and no second request goes out.
-* TLS verification stays on, with TLS 1.2 as the minimum and the system trust store. The client does not read `~/.netrc`. The `HTTPS_PROXY` and `NO_PROXY` variables work, and so do `SSL_CERT_FILE` and `SSL_CERT_DIR`.
+* TLS verification stays on, with TLS 1.2 as the minimum and the system trust store. The client does not read `~/.netrc`. By default the proxy and CA bundle follow the environment. With `"strict_network": true` in the private `config.json` they come only from that file, and `HTTPS_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR` in the environment are refused unless it repeats them.
 * The token cache, the lock files and the rate-limit state live in a directory created with mode 0700, and each file is created with mode 0600. The client opens them with `O_NOFOLLOW`, checks the owner and mode on the open descriptor, and replaces the cache atomically. A cache file that is a symlink, belongs to another user or is group-writable is refused.
 * Refresh is serialized with an in-process mutex and with `flock`, so two processes never spend the same rotating refresh token. After it takes the lock, the client reads the cache again.
-* Query and variable files are opened through an `os.Root` pinned on `<workspace>/reports/`. A symlink that leads outside that directory, or into the state directory, is refused. Swapping the directory for a symlink while a read runs cannot redirect it.
+* Query and variable files are opened through an `os.Root` pinned on `<workspace>/reports/`. A symlink that leads outside that directory, or into the state directory, is refused. So is a file with a second hard link, which is how a link to the token cache would look. Swapping the directory for a symlink while a read runs cannot redirect it.
 * The JSON reader rejects duplicate keys, trailing data, invalid UTF-8 and excessive nesting. Output is ASCII-escaped, so a control character in a Wiz response never reaches your terminal.
-* Every external string in an error message is sanitized and length-capped. Tokens are never printed, logged or placed in an error.
+* Every external string in an error message is sanitized and length-capped. Tokens are never printed, logged or placed in an error: the credentials the process sends, and anything shaped like a JWT, are replaced by `[redacted]` if a peer echoes them back. Invisible code points are escaped, and in `--format tsv` a cell that starts with `=`, `+`, `-`, `@` or `"` has that character escaped, so a hostile name cannot hide the records after it.
 * At start-up the binary refuses to run if `GODEBUG` or `GOTRACEBACK` is set. It also turns core dumps off and recovers every panic into one `INTERNAL` line without a stack trace. A fatal runtime error such as a stack overflow still prints the runtime's own dump, and `internal/transport/fault_test.go` checks that no token appears in it.
+* Bounds on a hostile server: `query` refuses a response larger than 64 MiB once escaped, and an indented output larger than 128 MiB (nested arrays indent far beyond their size; `--compact` is not affected). The preset commands read at most the page size plus a few nodes, stop after three empty pages in a row or a cursor over 4 KiB, take at most the pages a well-behaved server needs plus 50, and stop at 512 MiB of output or 30 minutes, each with a `NOTE` and exit status 0. A write that fails ends the command with status 12. The login link must be an https link to `app.wiz.io` or a name under it, or it is refused. The rate limiter returns the slot of a cancelled caller, refuses a backlog of more than two minutes, and `WIZ_RATE_LIMIT_RPS` must be 0 or at least one request per 300 seconds.
 * The binary starts no goroutines, runs no subprocesses, and links nothing outside the Go standard library except the `gqlparser` parser packages.
 
 Repository tests enforce several of these properties. They scan the source for banned constructs, check the compiled dependency set, and run canary tokens through the whole binary to prove that none reaches stdout, stderr or any file other than the cache.

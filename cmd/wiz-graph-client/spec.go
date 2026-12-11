@@ -46,7 +46,7 @@ type cmdSpec struct {
 
 var netFlags = []flagSpec{
 	{Name: "profile", Type: "string", Meta: "name", Desc: "token profile; default is WIZ_PROFILE or the default profile"},
-	{Name: "api-url", Type: "string", Meta: "url", Desc: "GraphQL endpoint, https://<host>.app.wiz.io/graphql; default is the stored one"},
+	{Name: "api-url", Type: "string", Meta: "url", Desc: "GraphQL endpoint, https://api.<dc>.app.wiz.io/graphql; default is the stored one"},
 }
 
 var flagGroups = map[string][]flagSpec{"net": netFlags, "preset": presetFlagSpecs(preset.CommonFlags)}

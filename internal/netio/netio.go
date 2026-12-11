@@ -10,8 +10,11 @@
 //   - the http.Client is this package's own, never http.DefaultClient or DefaultTransport; its CheckRedirect returns
 //     http.ErrUseLastResponse, so a 3xx is a typed error and no follow-up request exists;
 //   - net/http never reads ~/.netrc; TLS verification is on, minimum TLS 1.2, system trust store;
-//   - the proxy is http.ProxyFromEnvironment, which supports corporate proxies:
-//     HTTPS_PROXY / NO_PROXY are honoured, and SSL_CERT_FILE / SSL_CERT_DIR replace the trust store;
+//   - the proxy and the trust roots follow the environment like any Go program (HTTPS_PROXY, NO_PROXY, SSL_CERT_FILE, SSL_CERT_DIR),
+//     unless the private config.json pins them ("proxy_url", "ca_file"; see internal/config).  With "strict_network": true the proxy
+//     comes only from config.json and the variables are refused at start-up unless config.json repeats them.
+//     The bundle is added to the system roots; verification stays on;
+//   - every credential that is sent is registered with sanitize.RegisterSecret, so text a peer echoes back is redacted;
 //   - the response body is read with a hard size cap before it is held in memory;
 //   - the Authorization header is set on each request's own header map and is not stored anywhere.
 package netio
@@ -34,6 +37,7 @@ import (
 	"github.com/HanselGray/wiz-graph-client/internal/config"
 	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
+	"github.com/HanselGray/wiz-graph-client/internal/securefs"
 	"github.com/HanselGray/wiz-graph-client/internal/version"
 )
 
@@ -79,14 +83,28 @@ func CheckDestination(u string) error {
 }
 
 var (
-	clientOnce sync.Once
-	client     *http.Client
+	clientMu sync.Mutex
+	clients  = map[config.Network]*http.Client{}
 )
 
-func newClient() *http.Client {
+func newClient(n config.Network) (*http.Client, error) {
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if n.CAFile != "" {
+		pem, err := securefs.ReadPublicFile(n.CAFile, config.MaxCABytes, "ca_file")
+		if err != nil {
+			return nil, err
+		}
+		pool, perr := x509.SystemCertPool()
+		if perr != nil || pool == nil {
+			pool = x509.NewCertPool() // the bundle alone is still a verified trust store
+		}
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, wizerr.New(wizerr.ConfigInvalid, "ca_file holds no PEM certificate: "+sanitize.String(n.CAFile, 120))
+		}
+		tlsCfg.RootCAs = pool
+	}
 	tr := &http.Transport{
-		Proxy:                  http.ProxyFromEnvironment,
-		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
+		TLSClientConfig:        tlsCfg,
 		ForceAttemptHTTP2:      true,
 		MaxIdleConns:           4,
 		MaxIdleConnsPerHost:    2,
@@ -95,16 +113,40 @@ func newClient() *http.Client {
 		ExpectContinueTimeout:  time.Second,
 		MaxResponseHeaderBytes: 64 * 1024,
 	}
+	if n.ProxyURL != "" {
+		u, err := url.Parse(n.ProxyURL) // already validated by config.LoadNetwork
+		if err != nil {
+			return nil, wizerr.New(wizerr.ConfigInvalid, "proxy_url rejected: not a URL")
+		}
+		tr.Proxy = http.ProxyURL(u)
+	} else if !n.Strict {
+		tr.Proxy = http.ProxyFromEnvironment // default mode: behave like a normal CLI; strict_network leaves the proxy off
+	}
 	return &http.Client{
 		Transport: tr,
 		// never follow a redirect.  The 3xx response itself is returned and turned into a typed error.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	}, nil
 }
 
-func getClient() *http.Client {
-	clientOnce.Do(func() { client = newClient() })
-	return client
+// getClient returns the client for the network settings of config.json, built once per distinct setting.  The file is read on every
+// call, so an edit takes effect on the next request and a broken file fails closed.
+func getClient() (*http.Client, error) {
+	n, err := config.LoadNetwork()
+	if err != nil {
+		return nil, err
+	}
+	clientMu.Lock()
+	defer clientMu.Unlock()
+	if c, ok := clients[n]; ok {
+		return c, nil
+	}
+	c, err := newClient(n)
+	if err != nil {
+		return nil, err
+	}
+	clients[n] = c
+	return c, nil
 }
 
 // PostJSON POSTs body (already gated and serialized by the caller) to url with Content-Type application/json.
@@ -120,6 +162,7 @@ func PostJSON(ctx context.Context, rawURL, bearer string, body []byte, timeout t
 	if err := config.CheckToken(bearer, config.AccessToken); err != nil {
 		return nil, err
 	}
+	sanitize.RegisterSecret(bearer)
 	return do(ctx, rawURL, "application/json", "Bearer "+bearer, bytes.NewReader(body), timeout, maxBytes)
 }
 
@@ -131,6 +174,11 @@ func PostForm(ctx context.Context, rawURL string, values url.Values, timeout tim
 	}
 	if values == nil {
 		return do(ctx, rawURL, "", "", http.NoBody, timeout, maxBytes)
+	}
+	for _, k := range []string{"refresh_token", "client_id", "device_code"} {
+		for _, v := range values[k] {
+			sanitize.RegisterSecret(v)
+		}
 	}
 	return do(ctx, rawURL, "application/x-www-form-urlencoded", "", strings.NewReader(values.Encode()), timeout, maxBytes)
 }
@@ -149,7 +197,11 @@ func do(ctx context.Context, rawURL, contentType, authorization string, body io.
 		req.Header.Set("Authorization", authorization)
 	}
 	req.Header.Set("User-Agent", "wiz-graph-client/"+version.Version)
-	resp, err := getClient().Do(req)
+	c, err := getClient()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.Do(req)
 	if err != nil {
 		return nil, classify(ctx, err)
 	}
@@ -166,7 +218,7 @@ func do(ctx context.Context, rawURL, contentType, authorization string, body io.
 	if resp.ContentLength > maxBytes {
 		return nil, wizerr.New(wizerr.LimitExceeded, "response larger than "+strconv.FormatInt(maxBytes, 10)+" bytes")
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	data, err := readBody(io.LimitReader(resp.Body, maxBytes+1), resp.ContentLength)
 	if err != nil {
 		return nil, classify(ctx, err)
 	}
@@ -174,6 +226,27 @@ func do(ctx context.Context, rawURL, contentType, authorization string, body io.
 		return nil, wizerr.New(wizerr.LimitExceeded, "response larger than "+strconv.FormatInt(maxBytes, 10)+" bytes")
 	}
 	return &Result{Status: resp.StatusCode, Header: resp.Header.Clone(), Body: data}, nil
+}
+
+// readBody reads r to its end.  A positive length is the Content-Length of the response, already checked against the size cap by the
+// caller, so the buffer is allocated once at that size instead of growing by copies; a body that runs on past the announced length is
+// still read (and then refused by the caller's cap).
+func readBody(r io.Reader, length int64) ([]byte, error) {
+	if length <= 0 {
+		return io.ReadAll(r)
+	}
+	data := make([]byte, length)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return nil, err
+	}
+	rest, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(rest) == 0 {
+		return data, nil
+	}
+	return append(data, rest...), nil
 }
 
 // classify reduces any client error to a class name.  An invalid Content-Length cannot be fixed by a retry and is

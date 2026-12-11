@@ -4,12 +4,15 @@
 // optional detail map.  Library code returns these; only cmd/wiz-graph-client turns a code into an exit status.
 //
 // Messages and detail values are built only from constants and from strings that already passed through
-// internal/sanitize.  Nothing here formats a token.
+// internal/sanitize.  Nothing here formats a token, and every message and string detail value goes through
+// sanitize.Redact, so a credential that a peer echoed back cannot reach a message by any route.
 package wizerr
 
 import (
 	"errors"
 	"sort"
+
+	"github.com/HanselGray/wiz-graph-client/internal/sanitize"
 )
 
 // Code is a stable error code.  The set and the exit statuses are part of the bridge protocol; changing
@@ -93,12 +96,17 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 // New builds an Error with no detail.
-func New(code Code, message string) *Error { return &Error{Code: code, Message: message} }
+func New(code Code, message string) *Error {
+	return &Error{Code: code, Message: sanitize.Redact(message)}
+}
 
 // WithDetail returns e after setting one detail key.
 func (e *Error) WithDetail(key string, value any) *Error {
 	if e.Detail == nil {
 		e.Detail = map[string]any{}
+	}
+	if text, ok := value.(string); ok {
+		value = sanitize.Redact(text)
 	}
 	e.Detail[key] = value
 	return e

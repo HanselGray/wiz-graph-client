@@ -246,7 +246,13 @@ func (h *Handler) gql(ctx context.Context) error {
 	// The 64 MiB page cap applies to the ESCAPED data, which is what crosses the bridge.  ASCIIJSON turns each
 	// non-ASCII code point into \uXXXX (up to 3x for 2-byte characters), so a page that passed the raw cap can be larger
 	// than the caller's stdout cap.  Refuse here, with the binary's own typed error, so the caller's cap never trips first.
-	escaped := sanitize.ASCIIJSON(result)
+	// JSON allows CR, LF and tab between tokens, and the server decides where they go: compact the data first, so the envelope is
+	// one line whatever the server sent and a line-oriented wrapper is never misled.
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, result); err != nil {
+		return wizerr.New(wizerr.HTTPError, "response data is not valid JSON").WithDetail("kind", "response")
+	}
+	escaped := sanitize.ASCIIJSON(compact.Bytes())
 	if len(escaped) > config.MaxResponseBytes {
 		return wizerr.New(wizerr.LimitExceeded, "response larger than "+strconv.Itoa(config.MaxResponseBytes)+" bytes once escaped for the bridge")
 	}

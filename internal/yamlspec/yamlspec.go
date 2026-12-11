@@ -2,16 +2,23 @@
 
 // Package yamlspec reads the query file given to `query -f`.  The file is GraphQL text, or a spec in YAML or JSON that carries the
 // query: a mapping with the keys query (a string, or a list of strings joined with line feeds), variables (a mapping) and
-// operation (a name).  KYAML, the always-flow, double-quoted style, is the recommended way to write one, but any YAML or JSON
-// that stays inside the rules below is accepted.
+// operation (a name).  KYAML, the always-flow, double-quoted style, is the recommended way to write one.  A file that is valid
+// JSON is read by internal/strictjson, not by the YAML reader, so its strings and numbers stay exactly as written.  Other YAML is
+// accepted when it stays inside the rules below; a file that starts with a directive (%YAML, %TAG), a tag or an anchor is not
+// detected as a spec and goes to the gate as GraphQL text.
 //
 // The YAML is decoded by go.yaml.in/yaml/v3 into a yaml.Node tree, never into Go values, and this package walks the tree itself
 // and writes the JSON.  It refuses what could surprise or hurt: a second document, anchors, aliases and merge keys (so no
-// expansion bomb can start), tags outside the core schema, keys that are not strings, duplicate keys, NaN and infinity, integers
-// outside int64, nesting deeper than MaxDepth and a file larger than MaxBytes.  Untagged scalars follow the core schema, so no
-// and on stay strings.  The JSON then goes through internal/strictjson into the three known keys; anything else is an error.
+// expansion bomb can start), tags outside the core schema and the non-specific tag !, keys that are not strings, duplicate keys,
+// NaN and infinity, nesting deeper than MaxDepth and a file larger than MaxBytes.  Plain scalars are typed here with the YAML 1.2
+// core-schema patterns, not by the library: integers are decimal, 0o octal or 0x hex and must fit int64, and a plain scalar that
+// looks like a number but is not one in the core schema (0123, 1_000, 0b101, 0X1F, -0x1f, 1e999) is refused with a hint to quote
+// it, so that no reader can give it another value.  no, yes, on and off stay strings.  The JSON then goes through
+// internal/strictjson into the three known keys; anything else is an error.
 //
-// Every error names the line and column when the YAML gives them and the path of the value, such as variables.filter.severity.
+// Every error names the line and column when the YAML gives them.  An error never carries text from the file (no value, tag,
+// anchor or key); its path is the top-level field, such as variables, and the position says the rest.  Load and Parse both refuse a
+// file over MaxBytes; the callers bound their reads as well.
 package yamlspec
 
 import (
@@ -21,6 +28,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,8 +56,8 @@ type Query struct {
 	Form      string          // graphql, yaml or json
 }
 
-// Error is a refusal.  Line and Col are 1-based and 0 when the YAML gave none; Path is the dotted path of the value.  Limit marks
-// a size refusal, which has no position.
+// Error is a refusal.  Line and Col are 1-based and 0 when the YAML gave none; Path is the top-level field the value is in, or "".
+// Limit marks a size refusal, which has no position.  No field holds text from the file.
 type Error struct {
 	Line, Col int
 	Path, Msg string
@@ -71,16 +79,12 @@ func (e *Error) Error() string {
 	return s + e.Msg
 }
 
+// at is an error at n's position; a nil n (a JSON spec has no nodes) gives none.
 func at(n *yaml.Node, path, msg string) *Error {
-	return &Error{Line: n.Line, Col: n.Column, Path: path, Msg: msg}
-}
-
-// show is input text made safe for a message: at most 40 characters, ASCII-escaped, in double quotes.
-func show(s string) string {
-	if utf8.RuneCountInString(s) > 40 {
-		s = string([]rune(s)[:40]) + "..."
+	if n == nil {
+		return &Error{Path: path, Msg: msg}
 	}
-	return strconv.QuoteToASCII(s)
+	return &Error{Line: n.Line, Col: n.Column, Path: path, Msg: msg}
 }
 
 var (
@@ -88,10 +92,28 @@ var (
 	validKey = []string{"query", "variables", "operation"}
 	coreTags = map[string]bool{"!!str": true, "!!int": true, "!!float": true, "!!bool": true, "!!null": true, "!!map": true, "!!seq": true}
 	nullText = map[string]bool{"": true, "~": true, "null": true, "Null": true, "NULL": true}
+	bom      = []byte("\xEF\xBB\xBF")
+
+	// The numbers of the YAML 1.2 core schema, and a wider shape for text that looks like a number.  The library's own resolver also
+	// reads 0123 as octal, 1_000, 0b101, 0X1F and -0x1f as numbers, and turns an integer past int64 into a float or a string.
+	leadZeroRe = regexp.MustCompile(`^[-+]?0[0-9]+$`)
+	intRe      = regexp.MustCompile(`^[-+]?[0-9]+$`)
+	octRe      = regexp.MustCompile(`^0o[0-7]+$`)
+	hexRe      = regexp.MustCompile(`^0x[0-9a-fA-F]+$`)
+	floatRe    = regexp.MustCompile(`^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$`)
+	infNanRe   = regexp.MustCompile(`^([-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$`)
+	numLikeRe  = regexp.MustCompile(`^[-+]?(0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|[0-9][0-9_]*(\.[0-9_]*)?([eE][-+]?[0-9_]+)?|\.[0-9][0-9_]*([eE][-+]?[0-9_]+)?)$`)
 )
+
+func tooLarge() *Error {
+	return &Error{Msg: "file is larger than " + strconv.Itoa(MaxBytes) + " bytes; send a smaller query", Limit: true}
+}
 
 // Load returns the query in src: GraphQL text as it is, or the spec that Detect found.
 func Load(src []byte) (*Query, error) {
+	if len(src) > MaxBytes {
+		return nil, tooLarge()
+	}
 	if !Detect(src) {
 		return &Query{Doc: string(src), Form: "graphql"}, nil
 	}
@@ -101,13 +123,16 @@ func Load(src []byte) (*Query, error) {
 // Parse reads src as a spec.  The error is nil or an *Error.
 func Parse(src []byte) (q *Query, err error) {
 	if len(src) > MaxBytes {
-		return nil, &Error{Msg: "file is larger than " + strconv.Itoa(MaxBytes) + " bytes; send a smaller query", Limit: true}
+		return nil, tooLarge()
 	}
 	defer func() {
 		if r := recover(); r != nil { // a fault inside the YAML library is a refusal, never a crash
 			q, err = nil, &Error{Msg: "the YAML reader failed on this input; simplify the file"}
 		}
 	}()
+	if body := bytes.TrimPrefix(src, bom); json.Valid(body) {
+		return parseJSON(body) // JSON is not read as YAML: the YAML reader rewrites some of it
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(src))
 	var doc, extra yaml.Node
 	if derr := dec.Decode(&doc); derr != nil {
@@ -130,23 +155,60 @@ func Parse(src []byte) (q *Query, err error) {
 		return nil, at(n, "", "the file is not a mapping; write query: with the GraphQL text")
 	}
 	root := doc.Content[0]
-	w := &walker{}
+	w := &walker{src: src, hasBang: bytes.IndexByte(src, '!') >= 0}
 	if werr := w.value(root, "", 0); werr != nil {
 		return nil, werr
 	}
 	if w.b.Len() > maxJSON {
 		return nil, &Error{Msg: "the file is larger than " + strconv.Itoa(maxJSON) + " bytes as JSON", Limit: true}
 	}
-	form := "yaml"
-	if json.Valid(src) {
-		form = "json"
+	tree, terr := strictjson.Decode([]byte(w.b.String()), MaxDepth)
+	m, ok := tree.(map[string]any)
+	if terr != nil || !ok {
+		return nil, &Error{Msg: "the file is not a strict JSON object after reading"}
 	}
-	return schema([]byte(w.b.String()), root, form)
+	fields := make([]field, 0, len(root.Content)/2)
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		fields = append(fields, field{root.Content[i].Value, root.Content[i], root.Content[i+1]})
+	}
+	return schema(m, fields, root, "yaml")
 }
 
-// libError turns the YAML library's message into an Error: its line number, and its text cleaned and capped.
+// parseJSON reads a file that is valid JSON with the strict JSON reader: strings, surrogate pairs and numbers stay as written (a
+// number is kept as its text, as in --vars).
+func parseJSON(body []byte) (*Query, error) {
+	tree, err := strictjson.Decode(body, MaxDepth)
+	switch {
+	case errors.Is(err, strictjson.ErrDuplicate):
+		return nil, &Error{Msg: "duplicate key; keep one"}
+	case errors.Is(err, strictjson.ErrDepth):
+		return nil, &Error{Msg: "nesting deeper than " + strconv.Itoa(MaxDepth) + " levels; flatten the structure"}
+	case err != nil:
+		return nil, &Error{Msg: "the file is not valid JSON in UTF-8"}
+	}
+	m, ok := tree.(map[string]any)
+	if !ok {
+		return nil, &Error{Msg: "the file is not a mapping; write query: with the GraphQL text"}
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys) // a JSON object has no order; sorted, so the same file always gets the same refusal
+	fields := make([]field, len(keys))
+	for i, k := range keys {
+		fields[i].key = k
+	}
+	return schema(m, fields, nil, "json")
+}
+
+// libError turns the YAML library's message into an Error: its line number, and its text cleaned and capped.  The library's texts are
+// fixed sentences, except the one that names an unknown anchor.
 func libError(err error) *Error {
 	msg := strings.TrimPrefix(sanitize.String(err.Error(), 200), "yaml: ")
+	if strings.Contains(msg, "unknown anchor") { // the library names the anchor; that is text from the file
+		return &Error{Msg: "alias to an unknown anchor; aliases are not supported, write the value out where it is used"}
+	}
 	e := &Error{Msg: msg}
 	if rest, ok := strings.CutPrefix(msg, "line "); ok {
 		if num, text, ok := strings.Cut(rest, ": "); ok {
@@ -158,7 +220,69 @@ func libError(err error) *Error {
 	return e
 }
 
-type walker struct{ b strings.Builder }
+type walker struct {
+	b       strings.Builder
+	src     []byte
+	hasBang bool // the source has a "!" somewhere; when not, no node can carry the non-specific tag
+	ix      *srcIndex
+}
+
+// srcIndex maps a node's line and column to the character in the source.  The library resolves the non-specific tag "!" away: the node
+// of "! 12" is the integer 12 with no sign of a tag, but its position is the position of the "!".
+type srcIndex struct {
+	src   []byte
+	off   []int // byte offset of every character, after a leading BOM
+	lines []int // index in off of the first character of every line
+}
+
+func newSrcIndex(src []byte) *srcIndex {
+	src = bytes.TrimPrefix(src, bom) // the library does not count it
+	ix := &srcIndex{src: src, off: make([]int, 0, len(src)), lines: []int{0}}
+	for i := 0; i < len(src); {
+		r, size := utf8.DecodeRune(src[i:])
+		ix.off = append(ix.off, i)
+		i += size
+		if r == '\r' && i < len(src) && src[i] == '\n' { // CR LF is one line break
+			ix.off = append(ix.off, i)
+			i++
+		}
+		if r == '\n' || r == '\r' || r == 0x85 || r == 0x2028 || r == 0x2029 {
+			ix.lines = append(ix.lines, len(ix.off))
+		}
+	}
+	return ix
+}
+
+// byteAt is the first byte of the character at a 1-based line and column, or 0.
+func (ix *srcIndex) byteAt(line, col int) byte {
+	if line < 1 || line > len(ix.lines) || col < 1 {
+		return 0
+	}
+	k := ix.lines[line-1] + col - 1
+	if k >= len(ix.off) {
+		return 0
+	}
+	return ix.src[ix.off[k]]
+}
+
+// bang is true when n carries the non-specific tag "!".  A plain, quoted or block scalar, or a collection, never starts with "!", and
+// a tag written as !!str or !<...> sets TaggedStyle; so a "!" at the node's position, with no TaggedStyle, is that tag.
+func (w *walker) bang(n *yaml.Node) bool {
+	if !w.hasBang || n.Style&yaml.TaggedStyle != 0 {
+		return false
+	}
+	if w.ix == nil {
+		w.ix = newSrcIndex(w.src)
+	}
+	return w.ix.byteAt(n.Line, n.Column) == '!'
+}
+
+// plain is true for a scalar written without quotes, a block style or a tag: the kind whose type the reader has to guess.
+func plain(n *yaml.Node) bool {
+	return n.Style&(yaml.TaggedStyle|yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle|yaml.LiteralStyle|yaml.FoldedStyle) == 0
+}
+
+const bangMsg = "the non-specific tag !; remove it, and write the value in double quotes if it is text"
 
 func (w *walker) str(s string) {
 	j, err := sanitize.Marshal(s)
@@ -175,9 +299,12 @@ func (w *walker) value(n *yaml.Node, path string, depth int) *Error {
 	if n.Anchor != "" {
 		return at(n, path, "anchor; anchors are not supported, write the value out where it is used")
 	}
+	if w.bang(n) {
+		return at(n, path, bangMsg)
+	}
 	short := n.ShortTag()
 	if n.Style&yaml.TaggedStyle != 0 && !coreTags[short] {
-		return at(n, path, "tag "+show(n.Tag)+"; allowed tags are !!str !!int !!float !!bool !!null !!map !!seq, remove it")
+		return at(n, path, "tag is not allowed; allowed tags are !!str !!int !!float !!bool !!null !!map !!seq, remove it")
 	}
 	switch n.Kind {
 	case yaml.MappingNode, yaml.SequenceNode:
@@ -203,7 +330,7 @@ func (w *walker) sequence(n *yaml.Node, path string, depth int) *Error {
 		if i > 0 {
 			w.b.WriteByte(',')
 		}
-		if err := w.value(c, path+"["+strconv.Itoa(i)+"]", depth+1); err != nil {
+		if err := w.value(c, path, depth+1); err != nil {
 			return err
 		}
 	}
@@ -216,12 +343,15 @@ func (w *walker) mapping(n *yaml.Node, path string, depth int) *Error {
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
+		if w.bang(k) {
+			return at(k, path, bangMsg)
+		}
 		key, err := keyOf(k, path)
 		if err != nil {
 			return err
 		}
 		if seen[key] {
-			return at(k, path, "duplicate key "+show(key)+"; keep one")
+			return at(k, path, "duplicate key; keep one")
 		}
 		seen[key] = true
 		if i > 0 {
@@ -229,11 +359,9 @@ func (w *walker) mapping(n *yaml.Node, path string, depth int) *Error {
 		}
 		w.str(key)
 		w.b.WriteByte(':')
-		seg := show(key)
-		seg = seg[1 : len(seg)-1] // the key without its quotes, ASCII-escaped
-		child := seg
-		if path != "" {
-			child = path + "." + seg
+		child := path
+		if path == "" && slices.Contains(validKey, key) { // only a top-level field name is repeated; a key from the file is not
+			child = key
 		}
 		if err := w.value(v, child, depth+1); err != nil {
 			return err
@@ -243,7 +371,7 @@ func (w *walker) mapping(n *yaml.Node, path string, depth int) *Error {
 	return nil
 }
 
-// keyOf is the string a mapping key stands for.  A key is a plain or quoted string; true, 12 and null are refused as keys.
+// keyOf is the string a mapping key stands for.  A key is a plain or quoted string; true, 12, 1_000 and null are refused as keys.
 func keyOf(k *yaml.Node, path string) (string, *Error) {
 	switch {
 	case k.Kind == yaml.AliasNode:
@@ -256,20 +384,25 @@ func keyOf(k *yaml.Node, path string) (string, *Error) {
 	switch short := k.ShortTag(); {
 	case short == "!!merge":
 		return "", at(k, path, "merge key <<; merge keys are not supported, write the keys out")
-	case short == "!!str" || (short == "!!timestamp" && k.Style&yaml.TaggedStyle == 0):
+	case (short == "!!str" || (short == "!!timestamp" && k.Style&yaml.TaggedStyle == 0)) && !(plain(k) && numLikeRe.MatchString(k.Value)):
 		return k.Value, nil
 	}
-	return "", at(k, path, "key "+show(k.Value)+" is not a string; write it in double quotes")
+	return "", at(k, path, "a key that is not a string; write it in double quotes")
 }
 
 func (w *walker) scalar(n *yaml.Node, path, short string) *Error {
 	bad := func(msg string) *Error { return at(n, path, msg) }
+	if short == "!!str" || short == "!!timestamp" {
+		if !plain(n) || !numLikeRe.MatchString(n.Value) {
+			w.str(n.Value) // an untagged timestamp is text in the core schema
+			return nil
+		}
+		short = "!!float" // looks like a number but the library did not take it for one: out of range, or a form the core schema lacks
+	}
 	switch short {
-	case "!!str", "!!timestamp": // an untagged timestamp is text in the core schema
-		w.str(n.Value)
 	case "!!null":
 		if !nullText[n.Value] {
-			return bad("the value " + show(n.Value) + " is not null")
+			return bad("the tag !!null is on text that is not null")
 		}
 		w.b.WriteString("null")
 	case "!!bool":
@@ -279,38 +412,71 @@ func (w *walker) scalar(n *yaml.Node, path, short string) *Error {
 		case "false":
 			w.b.WriteString("false")
 		default:
-			return bad("the value " + show(n.Value) + " is not a boolean; write true or false")
+			return bad("the tag !!bool is on text that is not a boolean; write true or false")
 		}
-	case "!!int":
-		var i int64
-		if n.Decode(&i) != nil {
-			return bad("integer " + show(n.Value) + " is outside the int64 range or malformed; write it as a string")
-		}
-		w.b.WriteString(strconv.FormatInt(i, 10))
-	case "!!float":
-		var f float64
-		if n.Decode(&f) != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return bad("number " + show(n.Value) + " is not a finite float64; NaN and infinity are not allowed")
-		}
-		w.b.WriteString(strconv.FormatFloat(f, 'g', -1, 64))
+	case "!!int", "!!float":
+		return w.number(n, path, short)
 	default:
-		return bad("unsupported scalar type " + show(short))
+		return bad("unsupported scalar type; write the value in double quotes")
 	}
 	return nil
 }
 
-// schema checks the JSON of the whole file against the three keys.  Positions come from the parsed tree.
-func schema(js []byte, root *yaml.Node, form string) (*Query, error) {
-	tree, err := strictjson.Decode(js, MaxDepth)
-	m, ok := tree.(map[string]any)
-	if err != nil || !ok {
-		return nil, &Error{Msg: "the file is not a strict JSON object after reading"}
+const (
+	quoteHint   = "; write it in double quotes if it is text"
+	notCoreMsg  = "a number in a form the YAML 1.2 core schema does not define (underscore, 0b, 0X, signed hex or another form)" + quoteHint
+	leadZeroMsg = "a number with a leading zero, which readers take as octal or as decimal" + quoteHint + ", or write octal as 0o17"
+)
+
+// number writes an integer or a float as JSON, typed by the core-schema patterns.  Integers are decimal, 0o octal or 0x hex and must
+// fit int64; floats must be finite.  Anything else that looks like a number is refused.  short is !!int only for an integer.
+func (w *walker) number(n *yaml.Node, path, short string) *Error {
+	t := n.Value
+	integer := func(digits string, base int) *Error {
+		i, err := strconv.ParseInt(digits, base, 64)
+		if err != nil {
+			return at(n, path, "integer outside the int64 range"+quoteHint)
+		}
+		w.b.WriteString(strconv.FormatInt(i, 10))
+		return nil
 	}
+	switch {
+	case leadZeroRe.MatchString(t):
+		return at(n, path, leadZeroMsg)
+	case intRe.MatchString(t):
+		return integer(t, 10)
+	case octRe.MatchString(t):
+		return integer(t[2:], 8)
+	case hexRe.MatchString(t):
+		return integer(t[2:], 16)
+	case short == "!!int":
+		return at(n, path, notCoreMsg)
+	case floatRe.MatchString(t):
+		f, err := strconv.ParseFloat(t, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return at(n, path, "number outside the float64 range"+quoteHint)
+		}
+		w.b.WriteString(strconv.FormatFloat(f, 'g', -1, 64))
+		return nil
+	case infNanRe.MatchString(t):
+		return at(n, path, "NaN and infinity are not allowed")
+	}
+	return at(n, path, notCoreMsg)
+}
+
+// field is a top-level key of the file with its nodes; a JSON spec has no nodes, so k and v are nil.
+type field struct {
+	key  string
+	k, v *yaml.Node
+}
+
+// schema checks the decoded file m against the three keys.  Positions come from the parsed tree, when there is one.
+func schema(m map[string]any, fields []field, root *yaml.Node, form string) (*Query, error) {
 	q := &Query{Form: form}
 	have := false
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		k, v := root.Content[i], root.Content[i+1]
-		switch k.Value {
+	for _, f := range fields {
+		k, v := f.k, f.v
+		switch f.key {
 		case "query":
 			doc, e := queryText(m["query"], v)
 			if e != nil {
@@ -340,7 +506,7 @@ func schema(js []byte, root *yaml.Node, form string) (*Query, error) {
 			}
 			q.Operation = name
 		default:
-			return nil, at(k, "", "unknown field "+show(k.Value)+" (valid: "+strings.Join(validKey, ", ")+")"+suggest(k.Value))
+			return nil, at(k, "", "unknown field (valid: "+strings.Join(validKey, ", ")+")"+suggest(f.key))
 		}
 	}
 	if !have {
@@ -359,7 +525,11 @@ func queryText(v any, n *yaml.Node) (string, *Error) {
 		for i, e := range t {
 			s, ok := e.(string)
 			if !ok {
-				return "", at(n.Content[i], "query["+strconv.Itoa(i)+"]", "must be a string; a list holds one line of text per item")
+				item := n
+				if n != nil {
+					item = n.Content[i]
+				}
+				return "", at(item, "query["+strconv.Itoa(i)+"]", "must be a string; a list holds one line of text per item")
 			}
 			lines[i] = s
 		}

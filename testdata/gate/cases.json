@@ -788,6 +788,30 @@
    "label": "inline fragment with type condition",
    "expect": "accept",
    "doc": "query { a { ... on T { id } ... @include(if: true) { x } } }"
+  },
+  {
+   "item": "g",
+   "label": "string after a spread read as the on keyword",
+   "expect": "refuse",
+   "doc": "{ a { ... \"on\" T { b } } }"
+  },
+  {
+   "item": "g",
+   "label": "block string after a spread read as the on keyword",
+   "expect": "refuse",
+   "doc": "{ a { ... \"\"\"on\"\"\" T { b } } }"
+  },
+  {
+   "item": "g",
+   "label": "string after a spread, as a fragment name",
+   "expect": "refuse",
+   "doc": "{ a { ... \"F\" } }"
+  },
+  {
+   "item": "g",
+   "label": "a spread of a named fragment and an inline fragment still parse",
+   "expect": "accept",
+   "doc": "{ a { ...F ... on T { b } } }\nfragment F on A { c }"
   }
  ]
 }

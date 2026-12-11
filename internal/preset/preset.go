@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 	"github.com/HanselGray/wiz-graph-client/internal/gate"
@@ -25,6 +26,12 @@ const (
 	DefaultFirst  = 50                 // records returned when --first is absent
 	MaxPage       = 500                // largest page size sent to Wiz; the API refuses 1000 and above
 	MaxAll        = 100_000            // --all stops here and says so
+	MaxOutput     = 512 << 20          // bytes written by one run; the run stops there and says so
+	MaxRunTime    = 30 * time.Minute   // wall-clock time of one run, checked between pages
+	maxEmptyPages = 3                  // pages without a record, in a row, that end a run
+	maxCursor     = 4096               // longest endCursor that is kept and sent back
+	extraPages    = 50                 // pages beyond the minimum that a run may take before it stops
+	nodeSlack     = 50                 // nodes accepted beyond the page size asked for
 	DefaultStatus = "OPEN,IN_PROGRESS" // status filter of issues and vulns; --status any sends none
 )
 
@@ -91,6 +98,9 @@ type Options struct {
 	All    bool
 	Format string
 	Cap    int // the --all cap; 0 means MaxAll
+	// MaxBytes and MaxTime override MaxOutput and MaxRunTime; they exist for tests.
+	MaxBytes int64
+	MaxTime  time.Duration
 }
 
 func (o Options) limit() int {
@@ -160,21 +170,26 @@ func (p *Plan) Columns() []string {
 	return out
 }
 
-// Request gates the document that would be sent first and returns it with its variables.  count selects the count document.
-// A document the gate refuses comes back as the gate's error, so --check proves the gate accepts the query without sending it.
+// Request gates the document that would be sent first, with its variables, and returns both.  count selects the count document.
+// It applies the checks of the send path, the variable limits included, so --check proves that the gate accepts the query without
+// sending it.  A request the gate refuses comes back as the gate's error.
 func (p *Plan) Request(o Options, count bool) (string, json.RawMessage, error) {
 	doc, size := p.doc, min(o.limit(), MaxPage)
 	if count {
 		doc, size = p.countDoc, 1
 	}
-	if _, err := gate.Check(doc, nil); err != nil {
+	vars, err := p.variables(size, "", count)
+	if err != nil {
 		return "", nil, err
 	}
-	return doc, p.variables(size, "", count), nil
+	if _, _, err := gate.BuildRequestBody(doc, vars, nil); err != nil {
+		return "", nil, err
+	}
+	return doc, vars, nil
 }
 
 // variables is the variable object of one request.  The count document has no first variable and no cursor.
-func (p *Plan) variables(size int, after string, count bool) json.RawMessage {
+func (p *Plan) variables(size int, after string, count bool) (json.RawMessage, error) {
 	m := make(map[string]any, len(p.vars)+2)
 	for k, v := range p.vars {
 		m[k] = v
@@ -187,9 +202,9 @@ func (p *Plan) variables(size int, after string, count bool) json.RawMessage {
 	}
 	b, err := sanitize.Marshal(m)
 	if err != nil {
-		return json.RawMessage("{}")
+		return nil, wizerr.New(wizerr.Internal, p.def.Name+": the variables cannot be encoded")
 	}
-	return b
+	return b, nil
 }
 
 // document builds the query text.  The selection comes from the catalog; the count document selects only the totals.

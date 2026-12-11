@@ -78,6 +78,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
+	testutil.NewHome(t) // config.json routes this process through the fake
 	testutil.Default.Reset()
 	t.Cleanup(testutil.Default.Reset)
 	r := &rig{t: t, f: testutil.Default, tok: newTok()}

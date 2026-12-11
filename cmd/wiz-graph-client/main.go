@@ -10,7 +10,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -290,20 +289,34 @@ func cmdQuery(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if v.b("compact") {
-		var cbuf bytes.Buffer
-		if cerr := json.Compact(&cbuf, data); cerr != nil {
-			return wizerr.New(wizerr.HTTPError, "response data is not valid JSON").WithDetail("kind", "response")
-		}
-		_, _ = stdout.Write(append(sanitize.ASCIIJSON(cbuf.Bytes()), '\n'))
-		return nil
+	// The cap applies to the ESCAPED data, as in the bridge: ASCIIJSON turns a two-byte character into six bytes, so a reply
+	// under the response limit can be three times larger on stdout.  It is measured before anything is copied.
+	if sanitize.ASCIIJSONLen(data) > config.MaxResponseBytes {
+		return wizerr.New(wizerr.LimitExceeded, "response larger than "+strconv.Itoa(config.MaxResponseBytes)+" bytes once escaped; narrow the query")
 	}
-	var buf bytes.Buffer
-	if ierr := json.Indent(&buf, data, "", "  "); ierr != nil {
+	// One pass makes the output: compact or indented, and pure ASCII, so no control character in a string reaches the terminal.  The data is
+	// already valid JSON (the transport decoded it); AppendJSON refuses anything that would put a raw control or non-ASCII byte out.
+	// Indenting adds two spaces per level to every line, so the output is bounded as well: nested arrays of 64 MiB would indent to far more.
+	capacity := len(data) + 1
+	if !v.b("compact") {
+		capacity += len(data) / 2
+	}
+	out, jerr := sanitize.AppendJSON(make([]byte, 0, capacity), data, !v.b("compact"), config.MaxOutputBytes)
+	if errors.Is(jerr, sanitize.ErrJSONTooLarge) {
+		return wizerr.New(wizerr.LimitExceeded, "output larger than "+strconv.Itoa(config.MaxOutputBytes)+" bytes once indented; use --compact or narrow the query")
+	}
+	if jerr != nil {
 		return wizerr.New(wizerr.HTTPError, "response data is not valid JSON").WithDetail("kind", "response")
 	}
-	// The data may carry control characters inside strings; the output is ASCII JSON, so none reach the terminal.
-	_, _ = stdout.Write(append(sanitize.ASCIIJSON(buf.Bytes()), '\n'))
+	return writeOut(stdout, append(out, '\n'))
+}
+
+// writeOut writes a result to stdout and turns a failed write (a full disk, a closed target) into an error with its own exit status,
+// so a truncated result is never reported as success.
+func writeOut(w io.Writer, b []byte) error {
+	if _, err := w.Write(b); err != nil {
+		return wizerr.New(wizerr.LocalFSRefused, "cannot write the output; is the disk full or the target closed?")
+	}
 	return nil
 }
 

@@ -10,12 +10,20 @@ import (
 	"time"
 
 	"github.com/HanselGray/wiz-graph-client/internal/config"
+	wizerr "github.com/HanselGray/wiz-graph-client/internal/errors"
 	"github.com/HanselGray/wiz-graph-client/internal/securefs"
 )
 
 // maxHorizon bounds how far in the future a recorded slot is believed.  A larger value means the state file is
 // corrupt or the clock moved, and the slot is discarded.
 const maxHorizon = 10 * time.Minute
+
+// maxQueue is the longest a caller is made to wait for its slot.  A backlog beyond it is not a queue of live callers (that would be
+// 240 callers at the default rate) but slots reserved by processes that died, so the caller is told instead of left to sleep.
+const maxQueue = 2 * time.Minute
+
+// giveBackTimeout bounds the lock wait of a caller that is leaving and returns its slot.
+const giveBackTimeout = 2 * time.Second
 
 const maxStateBytes = 256
 
@@ -31,6 +39,9 @@ var (
 // Clock handling: the state records the wall-clock time it was written.  If the clock is earlier than that, it moved
 // backwards, and the recorded slot is discarded, so a backwards jump cannot stall a caller for more than one
 // interval.  A recorded slot more than maxHorizon ahead is discarded for the same reason.
+//
+// A caller that is cancelled while it waits gives its slot back when it is still the last one reserved, so cancelled callers do not
+// push the next free slot forward.  A caller that would wait longer than maxQueue gets an error instead of a slot.
 type FileLimiter struct {
 	path     string
 	interval time.Duration
@@ -96,12 +107,40 @@ func (l *FileLimiter) Wait(ctx context.Context) error {
 		if next.After(slot) {
 			slot = next
 		}
-		state := strconv.FormatInt(slot.Add(l.interval).UnixNano(), 10) + " " + strconv.FormatInt(now.UnixNano(), 10) + "\n"
-		return securefs.WritePrivateFile(l.path, []byte(state), "rate limit state")
+		if slot.Sub(now) > maxQueue {
+			return wizerr.New(wizerr.Deadline, "the rate limiter has reserved slots up to "+strconv.Itoa(int(slot.Sub(now)/time.Second))+
+				" s ahead (callers that were killed keep theirs); wait for them to pass and retry")
+		}
+		return l.store(slot.Add(l.interval), now)
 	})
 	mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return l.sleep(ctx, slot.Sub(now))
+	if err := l.sleep(ctx, slot.Sub(now)); err != nil {
+		l.giveBack(slot)
+		return err
+	}
+	return nil
+}
+
+// store records the next free slot and the time of writing.
+func (l *FileLimiter) store(next, written time.Time) error {
+	state := strconv.FormatInt(next.UnixNano(), 10) + " " + strconv.FormatInt(written.UnixNano(), 10) + "\n"
+	return securefs.WritePrivateFile(l.path, []byte(state), "rate limit state")
+}
+
+// giveBack returns slot to the pool after its caller was cancelled, if no later caller has reserved the slot after it.  It is
+// best effort: a failure leaves the slot used, which is the old behaviour.
+func (l *FileLimiter) giveBack(slot time.Time) {
+	_ = securefs.WithFileLock(context.Background(), l.path+".lock", giveBackTimeout, func() error {
+		data, _, err := securefs.ReadPrivateFile(l.path, maxStateBytes, "rate limit state")
+		if err != nil {
+			return err
+		}
+		if next, _ := parseState(data); next.Equal(slot.Add(l.interval)) {
+			return l.store(slot, l.now())
+		}
+		return nil
+	})
 }

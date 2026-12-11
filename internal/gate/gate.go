@@ -169,6 +169,11 @@ func prescan(src *ast.Source) (int, error) {
 		if (tok.Kind == lexer.String || tok.Kind == lexer.BlockString) && depth == 0 {
 			return 0, refuse("a string at the top level (a description) is not allowed")
 		}
+		// gqlparser tests the value of the token after "..." without checking that it is a Name, so a string whose text is "on"
+		// acts as the keyword of an inline fragment.  The specification does not allow a string there.
+		if (tok.Kind == lexer.String || tok.Kind == lexer.BlockString) && sig.Kind == lexer.Spread {
+			return 0, refuse("a string directly after \"...\" is not allowed")
+		}
 		// Two more constructs that gqlparser accepts and graphql-core refuses.  Fragment variable definitions
 		// are an experimental syntax, `fragment F($x: Int) on Q`: a "(" straight after the fragment's name at the top level (a
 		// comment between the two does not hide it).  An unpaired surrogate escape in a string is refused as well.

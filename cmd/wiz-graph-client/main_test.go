@@ -354,7 +354,7 @@ func TestLoginRunsTheDeviceFlowAndCachesTokens(t *testing.T) {
 	var polls int32
 	e.f.Handle(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Content-Type") == "" {
-			testutil.JSON(w, 200, map[string]any{"device_code": "DC", "verification_uri_complete": "https://app.wiz.io/device?code=ZZZ\x1b[2J", "interval": 1, "expires_in": 30})
+			testutil.JSON(w, 200, map[string]any{"device_code": "DC", "verification_uri_complete": "https://app.wiz.io/device?code=ZZZ", "interval": 1, "expires_in": 30})
 			return
 		}
 		if atomic.AddInt32(&polls, 1) == 1 {

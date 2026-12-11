@@ -167,13 +167,13 @@ func TestRateLimitEnv(t *testing.T) {
 	if v, err := RateLimitRPS(); err != nil || v != 2 {
 		t.Fatalf("%v %v", v, err)
 	}
-	for in, want := range map[string]float64{"0": 0, "0.5": 0.5, "10": 10, " 3 ": 3, "1e-9": 1e-9, "0.001": 0.001} {
+	for in, want := range map[string]float64{"0": 0, "0.5": 0.5, "10": 10, " 3 ": 3, "0.0034": 0.0034, "0.01": 0.01} {
 		t.Setenv("WIZ_RATE_LIMIT_RPS", in)
 		if v, err := RateLimitRPS(); err != nil || v != want {
 			t.Errorf("%q: %v %v", in, v, err)
 		}
 	}
-	for _, bad := range []string{"abc", "-1", "NaN", "Inf", "+Inf", "1e999", "2x", "1e-300", "1e-10", "5e-11"} {
+	for _, bad := range []string{"abc", "-1", "NaN", "Inf", "+Inf", "1e999", "2x", "1e-300", "1e-10", "5e-11", "1e-9", "0.001", "0.0033"} { // below one request per 300 s the limiter's horizon would discard its own slots
 		t.Setenv("WIZ_RATE_LIMIT_RPS", bad)
 		if _, err := RateLimitRPS(); wizerr.CodeOf(err) != wizerr.ConfigInvalid {
 			t.Errorf("accepted %q", bad)
@@ -235,6 +235,9 @@ func TestRuntimeEnvRefused(t *testing.T) {
 func TestHardeningTurnsCoreDumpsOff(t *testing.T) {
 	t.Setenv("GODEBUG", "")
 	t.Setenv("GOTRACEBACK", "")
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
+		t.Setenv(name, "") // a developer shell often exports these; an empty value is not set
+	}
 	if err := Hardening(); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +317,7 @@ func TestTimeoutsAndLimitsAreTheDocumentedOnes(t *testing.T) {
 	if GQLMaxAttempts != 10 || GQLTimeout.Seconds() != 90 || BackoffCap.Seconds() != 30 || DefaultRPS != 2 || TokenMinRemaining != 60 {
 		t.Fatal("carried-over transport constants changed")
 	}
-	if MaxDocBytes != 256*1024 || MaxNesting != 32 || MaxTokens != 50000 || MaxVariablesBytes != 1<<20 || MaxResponseBytes != 64<<20 {
+	if MaxDocBytes != 256*1024 || MaxNesting != 32 || MaxTokens != 50000 || MaxVariablesBytes != 1<<20 || MaxResponseBytes != 64<<20 || MaxOutputBytes != 128<<20 {
 		t.Fatal("size limits changed")
 	}
 	if CallDeadline.Seconds() != 1320 || PollIntervalMin != 1 || PollIntervalMax != 60 || LockTimeout.Seconds() != 120 {

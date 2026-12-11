@@ -4,9 +4,10 @@
 // allowlisted Wiz host names to it.  It is imported only from _test.go files; a test (internal/repocheck) asserts that
 // it is not part of the wiz-graph-client binary.
 //
-// How a test reaches the fake without any test hook in the production code: the binary's HTTP client
-// uses http.ProxyFromEnvironment and the system trust store, both of which honour the environment.  The fake CA is
-// written to a file and named by SSL_CERT_FILE; HTTPS_PROXY points at the CONNECT proxy, which tunnels every
+// How a test reaches the fake without any test hook in the production code: the binary takes its proxy and extra CA from
+// config.json in the state directory ("proxy_url", "ca_file"), exactly as a user behind a corporate gateway would configure
+// them (the environment is cleared, so a test never inherits a proxy).  NewHome writes that file: the fake CA is a file named by ca_file, and
+// proxy_url points at the CONNECT proxy, which tunnels every
 // requested host (api.us17.app.wiz.io, auth.app.wiz.io, and so on) to the fake TLS server.  So the real allowlist
 // check, the real TLS verification and the real transport run in every test; only the destination socket is the
 // fake.  The proxy refuses to dial anything that is not loopback, so a stray live call fails the suite.
@@ -60,34 +61,26 @@ type Fake struct {
 	closeFn []func()
 }
 
-// ProxyURL is the URL for HTTPS_PROXY.
+// ProxyURL is the URL for "proxy_url" in config.json.
 func (f *Fake) ProxyURL() string { return "http://" + f.proxyLn.Addr().String() }
 
-// CAFile is the PEM file of the fake CA (for SSL_CERT_FILE).
+// CAFile is the PEM file of the fake CA (for "ca_file" in config.json).
 func (f *Fake) CAFile() string { return f.caFile }
 
-// EmptyDir is an empty directory for SSL_CERT_DIR.
-func (f *Fake) EmptyDir() string { return filepath.Join(f.dir, "certs") }
-
-// Env returns the environment settings that route a process through the fake.
-func (f *Fake) Env() []string {
-	return []string{
-		"HTTPS_PROXY=" + f.ProxyURL(),
-		"SSL_CERT_FILE=" + f.caFile,
-		"SSL_CERT_DIR=" + f.EmptyDir(),
-		"NO_PROXY=",
-	}
+// ConfigJSON is a config.json that routes a process through the fake.
+func (f *Fake) ConfigJSON() []byte {
+	b, _ := json.Marshal(map[string]any{"version": 1, "proxy_url": f.ProxyURL(), "ca_file": f.caFile})
+	return append(b, '\n')
 }
 
-// Setenv applies Env to the current process (use from TestMain, before the first request).
-func (f *Fake) Setenv() {
-	for _, kv := range f.Env() {
-		k, v, _ := strings.Cut(kv, "=")
-		_ = os.Setenv(k, v)
+// netEnv are the variables the binary honours by default; a test must not inherit them from the developer's shell.
+var netEnv = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NO_PROXY", "no_proxy"}
+
+// ClearEnv removes the proxy and CA variables from the process (use from TestMain, before the first request).
+func ClearEnv() {
+	for _, k := range netEnv {
+		_ = os.Unsetenv(k)
 	}
-	_ = os.Unsetenv("https_proxy")
-	_ = os.Unsetenv("HTTP_PROXY")
-	_ = os.Unsetenv("http_proxy")
 }
 
 // Handle sets the handler for the next requests.
@@ -295,12 +288,13 @@ func JSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(b)
 }
 
-// Main runs a package's tests with a fake wired into the process environment, and returns the exit code.  Use as
+// Main runs a package's tests with a fake started and the proxy and CA variables cleared, and returns the exit code.  NewHome points
+// each test's config.json at the fake.  Use as
 // `func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }`.
 func Main(m *testing.M) int {
 	f := Start(testing.TB(nopTB{}))
 	Default = f
-	f.Setenv()
+	ClearEnv()
 	code := m.Run()
 	f.Close()
 	return code

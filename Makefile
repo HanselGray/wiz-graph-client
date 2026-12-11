@@ -8,7 +8,7 @@
 #   make release-verify  rebuild the commit named in security/release-manifest.txt in a fresh container and require the identical manifest and binary
 #   make release-check   offline: the image pin and the manifest are well formed, agree, and the manifest carries this tree's critical-files hash
 #   make test       go test ./... (offline; fake servers on loopback)
-#   make fuzz       go test -fuzz on the gate, the strict JSON reader, the query-file reader (and the YAML library under it) and the bridge decoder (FUZZTIME, default 100000x)
+#   make fuzz       go test -fuzz on the gate, the strict JSON reader, the query-file reader (and the YAML library under it), the bridge decoder, the JSON output writer, the string shortcut, the preset row writer and the response reader (FUZZTIME, default 100000x)
 #   make cover      statement coverage per package
 #   make static     go vet, staticcheck, gosec, govulncheck (source and binary) at the pinned versions below
 #   make hash       the critical-files hash (SECURITY-CRITICAL.txt)
@@ -21,7 +21,10 @@
 SHELL := /bin/bash
 
 MODULE      := github.com/HanselGray/wiz-graph-client
-VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# The version is text from a git tag name, which can hold quotes, semicolons and $( ): it is cut to a safe character set here and it reaches the
+# shell only as the value of an exported variable (the recipe writes "$$VERSION"), never as make text that the shell would parse again.
+VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null | tr -c 'A-Za-z0-9._+\n-' '_' | grep . || echo dev)
+export VERSION
 # OUT and BUILDVCS exist for the release build (scripts/release-inner.sh builds into /out with -buildvcs=true, which fails when there is no git
 # checkout instead of silently leaving the revision out).  Plain `make build` keeps its old behaviour.
 OUT         ?= bin/wiz-graph-client
@@ -65,7 +68,7 @@ verify: guard
 
 build: verify
 	@mkdir -p $(dir $(OUT))
-	go build -trimpath -buildvcs=$(BUILDVCS) -ldflags "-s -w -X $(MODULE)/internal/version.Version=$(VERSION)" -o $(OUT) ./cmd/wiz-graph-client
+	go build -trimpath -buildvcs=$(BUILDVCS) -ldflags "-s -w -X $(MODULE)/internal/version.Version=$$VERSION" -o $(OUT) ./cmd/wiz-graph-client
 	@sha256sum $(OUT)
 	@go version -m $(OUT) | head -3
 
@@ -96,6 +99,10 @@ fuzz: guard
 	go test ./internal/yamlspec -run '^$$' -fuzz '^FuzzQuerySpec$$' -fuzztime=$(FUZZTIME)
 	go test ./internal/yamlspec -run '^$$' -fuzz '^FuzzYAMLNode$$' -fuzztime=$(FUZZTIME)
 	go test ./internal/bridge -run '^$$' -fuzz '^FuzzBridgeDecoder$$' -fuzztime=$(FUZZTIME)
+	go test ./internal/sanitize -run '^$$' -fuzz '^FuzzAppendJSON$$' -fuzztime=$(FUZZTIME)
+	go test ./internal/sanitize -run '^$$' -fuzz '^FuzzRenderShortcut$$' -fuzztime=$(FUZZTIME)
+	go test ./internal/preset -run '^$$' -fuzz '^FuzzRowsMatchThePerRowCode$$' -fuzztime=$(FUZZTIME)
+	go test ./internal/netio -run '^$$' -fuzz '^FuzzReadBody$$' -fuzztime=$(FUZZTIME)
 
 static: vet build
 	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...

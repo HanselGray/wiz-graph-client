@@ -17,6 +17,7 @@ package config
 
 import (
 	"math"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -44,8 +45,9 @@ const (
 	AuthTimeout       = 30 * time.Second
 	BackoffCap        = 30 * time.Second
 	DefaultRPS        = 2.0
-	TokenMinRemaining = 60 // refresh when fewer than this many seconds are left
-	PollIntervalMin   = 1  // device-flow polling bounds in seconds
+	MinRPS            = 1.0 / 300 // a slower limit than one request per 300 s is refused: the limiter's 10 minute horizon would discard it
+	TokenMinRemaining = 60        // refresh when fewer than this many seconds are left
+	PollIntervalMin   = 1         // device-flow polling bounds in seconds
 	PollIntervalMax   = 60
 	LockTimeout       = 120 * time.Second
 	// CallDeadline is the overall per-call deadline of a bridge call: 10 attempts x 90 s, plus backoff capped at
@@ -60,13 +62,15 @@ const (
 	MaxTokens            = 50_000
 	MaxVariablesBytes    = 1024 * 1024
 	MaxResponseBytes     = 64 * 1024 * 1024
+	MaxOutputBytes       = 2 * MaxResponseBytes // what `query` writes after indenting; a response is checked against MaxResponseBytes first
 	MaxAuthResponseBytes = 1024 * 1024
 	MaxCacheBytes        = 1024 * 1024
 	MaxRequestBytes      = 2 * 1024 * 1024 // bridge stdin
 	MaxVariablesDepth    = 16
 )
 
-// API host allowlist.
+// API host allowlist: api.<data-centre>.app.wiz.io and nothing else.  Other names under app.wiz.io (the auth host, a docs or portal
+// host) are not API endpoints and never receive a bearer token.
 const (
 	APIHostSuffix = ".app.wiz.io"
 	APIHostApex   = "app.wiz.io"
@@ -78,7 +82,7 @@ const label = `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`
 
 // scheme, host, optional :443, optional fixed path.  No userinfo, query, fragment, backslash or whitespace can
 // match.  Applied with a full match on an ASCII-only string.
-var apiURLRE = regexp.MustCompile(`\Ahttps://(` + label + `(?:\.` + label + `)*)(?::443)?(/graphql)?\z`)
+var apiURLRE = regexp.MustCompile(`\Ahttps://(api\.` + label + `\.app\.wiz\.io)(?::443)?(/graphql)?\z`)
 
 // ValidateAPIURL returns the normalized https://<host>/graphql or a CONFIG_INVALID error (a hard error).  The
 // caller must not catch the error and try another source.  allowMissingPath is for values derived from a JWT claim,
@@ -99,18 +103,43 @@ func ValidateAPIURL(url string, allowMissingPath bool) (string, error) {
 	normalized := "https://" + strings.ToLower(rest[:hostEnd]) + rest[hostEnd:]
 	m := apiURLRE.FindStringSubmatch(normalized)
 	if m == nil {
-		return "", wizerr.New(wizerr.ConfigInvalid, "api_url rejected: must be https://<host>.app.wiz.io[:443]/graphql "+
+		return "", wizerr.New(wizerr.ConfigInvalid, "api_url rejected: must be https://api.<data-centre>.app.wiz.io[:443]/graphql "+
 			"(no userinfo, query, fragment, other port or path): "+sanitize.String(url, 80))
 	}
 	host, path := m[1], m[2]
-	if host != APIHostApex && !strings.HasSuffix(host, APIHostSuffix) {
-		return "", wizerr.New(wizerr.ConfigInvalid, "api_url rejected: host "+sanitize.String(host, 80)+" is not under "+APIHostApex)
-	}
 	if path == "" && !allowMissingPath {
 		return "", wizerr.New(wizerr.ConfigInvalid, "api_url rejected: path must be "+APIPath)
 	}
 	return "https://" + host + APIPath, nil
 }
+
+// ValidateVerificationURL checks the sign-in link that the device flow asks the user to open: https, printable ASCII only (so a look-alike
+// letter from another script cannot pass), no credentials, no other port, and the host app.wiz.io or a name under it.  The link is
+// printed for a person to follow, so a link to any other host, which would be a phishing page, is refused and never shown.  It
+// returns the link unchanged.
+func ValidateVerificationURL(raw string) (string, error) {
+	bad := wizerr.New(wizerr.HTTPError, "the sign-in link from the device authorization is not an https link to a Wiz host; refusing to show it").
+		WithDetail("kind", "verification_uri")
+	if raw == "" || len(raw) > maxURLLen || !isASCII(raw) {
+		return "", bad
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] <= 0x20 || raw[i] >= 0x7f || raw[i] == '\\' {
+			return "", bad
+		}
+	}
+	u, err := neturl.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" || (u.Port() != "" && u.Port() != "443") {
+		return "", bad
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != APIHostApex && !(strings.HasSuffix(host, APIHostSuffix) && verifyHostRE.MatchString(host)) {
+		return "", bad
+	}
+	return raw, nil
+}
+
+var verifyHostRE = regexp.MustCompile(`\A(?:` + label + `\.)+app\.wiz\.io\z`)
 
 func isASCII(s string) bool {
 	for i := 0; i < len(s); i++ {
@@ -222,6 +251,9 @@ func RateLimitRPS() (float64, error) {
 	}
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
 		return 0, wizerr.New(wizerr.ConfigInvalid, "WIZ_RATE_LIMIT_RPS must be a finite number >= 0")
+	}
+	if v > 0 && v < MinRPS {
+		return 0, wizerr.New(wizerr.ConfigInvalid, "WIZ_RATE_LIMIT_RPS is below one request per 300 s, which the limiter cannot hold; use 0 to turn it off")
 	}
 	// A value so small that the interval overflows time.Duration would wrap around and turn the limiter off by accident
 	//.  Refuse it; 0 is the explicit way to disable the limiter.

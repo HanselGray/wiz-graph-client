@@ -40,10 +40,14 @@ func CoreLimit() (uint64, error) {
 	return uint64(r.Cur), nil
 }
 
-// Hardening applies the start-up checks: refuse GODEBUG and GOTRACEBACK, then turn core dumps off.  (The
+// Hardening applies the start-up checks: refuse GODEBUG and GOTRACEBACK, refuse a proxy or CA from the environment that config.json
+// does not pin, then turn core dumps off.  (The
 // debug.SetTraceback("none") call in cmd/wiz-graph-client main is not part of these controls; see the note there.)
 func Hardening() error {
 	if err := CheckRuntimeEnv(os.Getenv); err != nil {
+		return err
+	}
+	if err := CheckNetworkEnv(os.Getenv); err != nil {
 		return err
 	}
 	if err := DisableCoreDumps(); err != nil {

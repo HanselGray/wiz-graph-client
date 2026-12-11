@@ -160,8 +160,18 @@ func readInputFile(path, allowedRoot string, forbidden []string, maxBytes int64,
 	if !fi.Mode().IsRegular() {
 		return nil, refuse("input is not a regular file: " + p(path))
 	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != geteuid() {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != geteuid() {
 		return nil, refuse("input file is not owned by the current user: " + p(path))
+	}
+	// A hard link is another name for the same inode: a link to the token cache placed inside the input root passes every
+	// path check above, so a file with more than one name is refused whatever the path says.
+	if st.Nlink > 1 {
+		return nil, refuse("input file has more than one hard link; refusing: " + p(path))
+	}
+	// Second guard, independent of paths and of the link count: the opened file must not be a file of a protected directory.
+	if sameAsProtected(fi, forbidden) {
+		return nil, refuse("input file is a file of a protected directory: " + p(path))
 	}
 	if fi.Size() > maxBytes {
 		return nil, wizerr.New(wizerr.LimitExceeded, "input file is larger than "+strconv.FormatInt(maxBytes, 10)+" bytes")
@@ -174,4 +184,25 @@ func readInputFile(path, allowedRoot string, forbidden []string, maxBytes int64,
 		return nil, wizerr.New(wizerr.LimitExceeded, "input file is larger than "+strconv.FormatInt(maxBytes, 10)+" bytes")
 	}
 	return buf, nil
+}
+
+// sameAsProtected reports whether fi is the same inode as a regular file directly inside one of the protected directories
+// (the token cache, the lock files, config.json).  It is a second line behind the path checks and the link count: it also holds
+// if a path-resolution bug ever lets the open land on a protected file itself.
+func sameAsProtected(fi os.FileInfo, dirs []string) bool {
+	for _, d := range dirs {
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			d = r
+		}
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if info, ierr := e.Info(); ierr == nil && info.Mode().IsRegular() && os.SameFile(fi, info) {
+				return true
+			}
+		}
+	}
+	return false
 }

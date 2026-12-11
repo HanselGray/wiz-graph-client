@@ -96,11 +96,11 @@ func TestSpecRefusalsAreOneLineWithPositionAndPath(t *testing.T) {
 	clean(t)
 	setup(t)
 	for _, c := range []struct{ in, want string }{
-		{"query: \"{ a }\"\nvariabels: {}\n", `query: stdin:2:1: unknown field "variabels" (valid: query, variables, operation); did you mean "variables"?`},
-		{"query: x\nvariables:\n  a: &x 1\n", "query: stdin:3:6: variables.a: anchor"},
-		{"query: x\nvariables:\n  f:\n    severity: 1\n    severity: 2\n", `query: stdin:5:5: variables.f: duplicate key "severity"`},
+		{"query: \"{ a }\"\nvariabels: {}\n", `query: stdin:2:1: unknown field (valid: query, variables, operation); did you mean "variables"?`},
+		{"query: x\nvariables:\n  a: &x 1\n", "query: stdin:3:6: variables: anchor"},
+		{"query: x\nvariables:\n  f:\n    severity: 1\n    severity: 2\n", "query: stdin:5:5: variables: duplicate key; keep one"},
 		{"query: x\n---\nquery: y\n", "one query per call"},
-		{`{ "query": "x", "variables": [] }`, "query: stdin:1:30: variables: must be a mapping"},
+		{`{ "query": "x", "variables": [] }`, "query: stdin: variables: must be a mapping"},
 	} {
 		st, out, errs := do(t, c.in, "query", "-f", "-", "--check")
 		if st != 2 || out != "" || !strings.HasPrefix(errs, "wiz-graph-client: USAGE: ") || !strings.Contains(errs, c.want) || strings.Count(errs, "\n") != 1 {

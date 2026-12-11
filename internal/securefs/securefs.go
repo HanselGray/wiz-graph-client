@@ -24,6 +24,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -451,4 +452,40 @@ func WithFileLock(ctx context.Context, path string, timeout time.Duration, fn fu
 	}
 	defer unlock()
 	return fn()
+}
+
+// ReadPublicFile reads a file that holds no secret, such as a CA bundle named in config.json.  Unlike the private files it may be
+// owned by root and readable by everyone, and a symlink to it is followed (system bundles are often links).  It must be a regular
+// file owned by root or by the effective uid, writable by nobody else, and no larger than maxBytes.  Errors never echo content.
+func ReadPublicFile(path string, maxBytes int64, what string) ([]byte, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, refuse(what + " path cannot be resolved: " + p(path))
+	}
+	// #nosec G304 -- fp-check: the path comes from the private config.json, not from a flag, the environment or a peer; the
+	// descriptor is fstat-checked (regular file, owner, not group or other writable, size) before a byte is read.
+	f, err := os.OpenFile(abs, os.O_RDONLY|oCloexec|oNonblock, 0)
+	if err != nil {
+		return nil, refuse(what + " cannot be opened: " + p(path))
+	}
+	defer f.Close()
+	fi, err := fstat(f)
+	if err != nil || !fi.Mode().IsRegular() {
+		return nil, refuse(what + " is not a regular file: " + p(path))
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || (int(st.Uid) != 0 && int(st.Uid) != geteuid()) {
+		return nil, refuse(what + " is not owned by root or the current user: " + p(path))
+	}
+	if fi.Mode().Perm()&0o022 != 0 {
+		return nil, refuse(what + " is writable by group or other (mode " + strconv.FormatUint(uint64(fi.Mode().Perm()), 8) + "); refusing: " + p(path))
+	}
+	if fi.Size() > maxBytes {
+		return nil, wizerr.New(wizerr.LimitExceeded, what+" is larger than "+strconv.FormatInt(maxBytes, 10)+" bytes")
+	}
+	buf, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil || int64(len(buf)) > maxBytes {
+		return nil, refuse(what + " cannot be read within " + strconv.FormatInt(maxBytes, 10) + " bytes: " + p(path))
+	}
+	return buf, nil
 }

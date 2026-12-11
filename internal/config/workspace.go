@@ -16,7 +16,8 @@ import (
 
 // Workspace root.  `wiz-graph-client init --workspace <absolute path>` writes workspace_root once into config.json in
 // the state directory (~/.wiz unless WIZ_TOKEN_CACHE moves it), under the private-file file rules.  Every run reads it.  It is
-// not overridable per run from the CLI or the environment.
+// not overridable per run from the CLI or the environment.  The same file may carry the optional network settings proxy_url,
+// ca_file and strict_network (see network.go); init keeps them when it rewrites the file.
 const (
 	configFile         = "config.json"
 	maxConfigBytes     = 64 * 1024
@@ -25,7 +26,29 @@ const (
 
 type workspaceFile struct {
 	Version       int    `json:"version"`
-	WorkspaceRoot string `json:"workspace_root"`
+	WorkspaceRoot string `json:"workspace_root,omitempty"`
+	ProxyURL      string `json:"proxy_url,omitempty"`
+	CAFile        string `json:"ca_file,omitempty"`
+	Strict        bool   `json:"strict_network,omitempty"`
+}
+
+// readConfig reads and checks config.json.  found is false when the file does not exist.
+func readConfig() (wf workspaceFile, found bool, err error) {
+	path, err := WorkspaceConfigPath()
+	if err != nil {
+		return wf, false, err
+	}
+	data, found, err := securefs.ReadPrivateFile(path, maxConfigBytes, "workspace config")
+	if err != nil || !found {
+		return wf, false, err
+	}
+	if err := strictjson.Validate(data, 4); err != nil {
+		return wf, false, wizerr.New(wizerr.ConfigInvalid, "the workspace config is not valid JSON; run: wiz-graph-client init --workspace <absolute path>")
+	}
+	if err := json.Unmarshal(data, &wf); err != nil || wf.Version != workspaceConfigVer {
+		return wf, false, wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz-graph-client init --workspace <absolute path>")
+	}
+	return wf, true, nil
 }
 
 // WorkspaceConfigPath is the config.json location.
@@ -89,7 +112,13 @@ func SaveWorkspace(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := json.MarshalIndent(workspaceFile{Version: workspaceConfigVer, WorkspaceRoot: resolved}, "", "  ")
+	// keep the network settings of an existing file; an unreadable or invalid file is replaced, as before
+	wf, found, rerr := readConfig()
+	if rerr != nil || !found {
+		wf = workspaceFile{}
+	}
+	wf.Version, wf.WorkspaceRoot = workspaceConfigVer, resolved
+	data, err := json.MarshalIndent(wf, "", "  ")
 	if err != nil {
 		return "", wizerr.New(wizerr.Internal, "cannot encode the workspace config")
 	}
@@ -101,23 +130,12 @@ func SaveWorkspace(root string) (string, error) {
 
 // LoadWorkspace reads and re-validates the configured workspace root.
 func LoadWorkspace() (string, error) {
-	path, err := WorkspaceConfigPath()
+	wf, found, err := readConfig()
 	if err != nil {
 		return "", err
 	}
-	data, found, err := securefs.ReadPrivateFile(path, maxConfigBytes, "workspace config")
-	if err != nil {
-		return "", err
-	}
-	if !found {
+	if !found || wf.WorkspaceRoot == "" {
 		return "", wizerr.New(wizerr.ConfigInvalid, "no workspace is configured; run: wiz-graph-client init --workspace <absolute path>")
-	}
-	if err := strictjson.Validate(data, 4); err != nil {
-		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not valid JSON; run: wiz-graph-client init --workspace <absolute path>")
-	}
-	var wf workspaceFile
-	if err := json.Unmarshal(data, &wf); err != nil || wf.Version != workspaceConfigVer {
-		return "", wizerr.New(wizerr.ConfigInvalid, "the workspace config is not recognised; run: wiz-graph-client init --workspace <absolute path>")
 	}
 	// wiz-graph-client init stored a path with every symlink already resolved.  If resolving it now gives a different path, the
 	// directory was moved or replaced by a symlink since; following it would silently move the input root, so refuse.

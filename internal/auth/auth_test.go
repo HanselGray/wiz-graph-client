@@ -1006,3 +1006,42 @@ func toS(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+// The sign-in link goes to a person.  A link that is not an https link to a Wiz host is a phishing page and must be refused, not printed.
+func TestLoginRefusesASignInLinkToAnotherHost(t *testing.T) {
+	for name, link := range map[string]string{
+		"look-alike letter": "https://\u0430pp.wiz.io.attacker.example/device?user_code=ABCD-EFGH",
+		"foreign host":      "https://attacker.example/device?user_code=ABCD-EFGH",
+		"wiz name inside":   "https://app.wiz.io.attacker.example/device",
+		"userinfo":          "https://app.wiz.io@attacker.example/device",
+		"plain http":        "http://app.wiz.io/device",
+		"other port":        "https://app.wiz.io:8443/device",
+		"control character": "https://app.wiz.io/device?c=1\x1b[2J",
+		"space":             "https://app.wiz.io/device x",
+		"backslash":         "https://app.wiz.io\\@attacker.example/",
+		"empty":             "",
+		"not a URL":         "app.wiz.io/device",
+		"javascript":        "javascript:alert(1)",
+	} {
+		d := map[string]any{"device_code": "DC", "verification_uri_complete": link, "interval": 5, "expires_in": 300}
+		r := newLoginRig(t, d, []func(http.ResponseWriter){success})
+		err := r.a.Login(context.Background(), LoginOptions{Out: r.out})
+		if wizerr.CodeOf(err) != wizerr.HTTPError {
+			t.Errorf("%s: want HTTP_ERROR, got %v", name, err)
+		}
+		if out := r.out.String(); strings.Contains(out, "attacker") || strings.Contains(out, "Open this URL") {
+			t.Errorf("%s: the link was shown: %q", name, out)
+		}
+		if _, serr := os.Stat(r.e.h.Cache); serr == nil {
+			t.Errorf("%s: a login went on after a refused link", name)
+		}
+	}
+	// the host of the plain verification_uri is checked the same way, and app.wiz.io and its sub-domains pass
+	for _, ok := range []string{"https://app.wiz.io/device?code=ABC", "https://auth.app.wiz.io/device", "https://APP.WIZ.IO:443/device"} {
+		d := map[string]any{"device_code": "DC", "verification_uri": ok, "interval": 5, "expires_in": 300}
+		r := newLoginRig(t, d, []func(http.ResponseWriter){success})
+		if err := r.a.Login(context.Background(), LoginOptions{Out: r.out}); err != nil || !strings.Contains(r.out.String(), ok) {
+			t.Errorf("%s: %v %q", ok, err, r.out.String())
+		}
+	}
+}

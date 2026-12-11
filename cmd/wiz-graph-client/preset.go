@@ -115,8 +115,7 @@ func printCheck(p *preset.Plan, o preset.Options, count bool, stdout io.Writer) 
 	if err != nil {
 		return wizerr.New(wizerr.Internal, "internal error")
 	}
-	_, _ = stdout.Write(append(b, '\n'))
-	return nil
+	return writeOut(stdout, append(b, '\n'))
 }
 
 // printQueryCheck is `query --check`: it gates the document the way a send would, and prints one line that names what it validated,
@@ -145,8 +144,7 @@ func printQueryCheck(doc string, vars json.RawMessage, op *string, form string, 
 	if err != nil {
 		return wizerr.New(wizerr.Internal, "internal error")
 	}
-	_, _ = stdout.Write(append(b, '\n'))
-	return nil
+	return writeOut(stdout, append(b, '\n'))
 }
 
 // newSender returns the gated transport as a preset.Sender.  Each page gets its own call deadline.

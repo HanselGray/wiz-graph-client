@@ -309,9 +309,16 @@ func TestHTTPClientsAndRequestsOnlyInNetio(t *testing.T) {
 	}
 	// the redirect policy and the TLS floor are present in the source
 	raw, _ := os.ReadFile(filepath.Join(root(), "internal/netio/netio.go"))
-	for _, need := range []string{"http.ErrUseLastResponse", "tls.VersionTLS12", "http.ProxyFromEnvironment", "CheckRedirect"} {
+	for _, need := range []string{"http.ErrUseLastResponse", "tls.VersionTLS12", "http.ProxyURL", "CheckRedirect"} {
 		if !strings.Contains(string(raw), need) {
 			t.Errorf("netio.go lacks %s", need)
+		}
+	}
+	// the environment proxy is only used when strict_network is off (an environment-chosen proxy and CA read the bearer token)
+	lines := strings.Split(string(raw), "\n")
+	for i, line := range lines {
+		if strings.Contains(line, "http.ProxyFromEnvironment") && !strings.HasPrefix(strings.TrimSpace(line), "//") && (i == 0 || !strings.Contains(lines[i-1], "!n.Strict")) {
+			t.Error("netio.go sets http.ProxyFromEnvironment outside an !n.Strict branch: strict_network must keep the proxy in config.json")
 		}
 	}
 }

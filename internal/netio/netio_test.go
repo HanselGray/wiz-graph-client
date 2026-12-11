@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,6 +30,7 @@ const (
 
 func fake(t *testing.T) *testutil.Fake {
 	t.Helper()
+	testutil.NewHome(t) // config.json routes this process through the fake
 	testutil.Default.Reset()
 	t.Cleanup(testutil.Default.Reset)
 	return testutil.Default
@@ -124,6 +126,8 @@ func TestTheSinkRefusesForeignHostsAndNothingLeaves(t *testing.T) {
 		"https://evil.example.com/graphql", "http://api.us1.app.wiz.io/graphql", "https://auth.app.wiz.io/api/token/other",
 		"https://auth.app.wiz.io.evil.com/api/token/device", "https://API.US17.app.wiz.io/graphql", "https://api.us1.app.wiz.io@evil.com/graphql",
 		"https://api.us1.app.wiz.io.evil.com/graphql", "https://localhost/graphql", "https://127.0.0.1/graphql",
+		// other names under app.wiz.io are not API endpoints: the token never goes to the auth, portal or docs hosts
+		"https://auth.app.wiz.io/graphql", "https://app.wiz.io/graphql", "https://docs.app.wiz.io/graphql", "https://anything.at.all.app.wiz.io/graphql",
 	} {
 		_, err := PostJSON(context.Background(), u, token, []byte("{}"), time.Second, 1024)
 		if wizerr.CodeOf(err) != wizerr.ConfigInvalid {
@@ -138,7 +142,7 @@ func TestTheSinkRefusesForeignHostsAndNothingLeaves(t *testing.T) {
 func TestEveryAuthorizationGoesToAnAllowlistedHostOnly(t *testing.T) {
 	f := fake(t)
 	f.Handle(func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"data": 1}) })
-	for _, u := range []string{goodURL, "https://api.eu1.app.wiz.io/graphql", "https://app.wiz.io/graphql"} {
+	for _, u := range []string{goodURL, "https://api.eu1.app.wiz.io/graphql"} {
 		if _, err := PostJSON(context.Background(), u, token, []byte("{}"), 5*time.Second, 1024); err != nil {
 			t.Fatalf("%s: %v", u, err)
 		}
@@ -302,7 +306,11 @@ func TestControlTheHarnessWouldFollowARedirect(t *testing.T) {
 		}
 		testutil.JSON(w, 200, map[string]any{"data": 1})
 	})
-	c := &http.Client{Transport: getClient().Transport}
+	base, cerr := getClient()
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	c := &http.Client{Transport: base.Transport}
 	req, _ := http.NewRequest("POST", goodURL, strings.NewReader("{}"))
 	resp, err := c.Do(req)
 	if err != nil {
@@ -326,12 +334,16 @@ func TestTLSVerificationIsOnAndAnUntrustedCertificateIsRefused(t *testing.T) {
 	if len(f.Requests()) != 0 {
 		t.Fatal("the request reached the server despite the certificate failure")
 	}
-	tr := getClient().Transport.(*http.Transport)
+	base, cerr := getClient()
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	tr := base.Transport.(*http.Transport)
 	if tr.TLSClientConfig.InsecureSkipVerify || tr.TLSClientConfig.MinVersion < 0x0303 {
 		t.Fatalf("%+v", tr.TLSClientConfig)
 	}
 	if tr.Proxy == nil {
-		t.Fatal("the proxy posture (ProxyFromEnvironment) was lost")
+		t.Fatal("the proxy from config.json was not applied")
 	}
 }
 
@@ -454,4 +466,138 @@ func TestClassifyUnknownErrors(t *testing.T) {
 	if e := wizerr.Of(classify(ctx, errors.New("http: invalid Content-Length"))); e == nil || e.Code != wizerr.HTTPError {
 		t.Fatal(e)
 	}
+}
+
+// ---- proxy and CA come from config.json, and a broken setting fails closed ---------------------------------------
+func TestABrokenNetworkSettingFailsClosedBeforeAnyConnection(t *testing.T) {
+	f := fake(t)
+	f.Handle(func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"data": 1}) })
+	cfg := filepath.Join(filepath.Dir(os.Getenv("WIZ_TOKEN_CACHE")), "config.json")
+	good := string(f.ConfigJSON())
+	dir := t.TempDir()
+	junk := filepath.Join(dir, "junk.pem")
+	if err := os.WriteFile(junk, []byte("not a certificate"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writable := filepath.Join(dir, "writable.pem")
+	if err := os.WriteFile(writable, []byte("x"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(writable, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"proxy with credentials":  `{"version":1,"proxy_url":"http://user:pw@proxy.example.net:3128"}`,
+		"proxy with a bad scheme": `{"version":1,"proxy_url":"ftp://proxy.example.net"}`,
+		"CA file that is missing": `{"version":1,"ca_file":"` + filepath.Join(dir, "missing.pem") + `"}`,
+		"CA file with no PEM":     `{"version":1,"ca_file":"` + junk + `"}`,
+		"CA file anyone can edit": `{"version":1,"ca_file":"` + writable + `"}`,
+	} {
+		if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := post(t, "{}")
+		if c := wizerr.CodeOf(err); c != wizerr.ConfigInvalid && c != wizerr.LocalFSRefused {
+			t.Errorf("%s: want a config refusal, got %v", name, err)
+		}
+	}
+	if err := os.WriteFile(cfg, []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := post(t, "{}"); err != nil {
+		t.Fatalf("the good settings must work again: %v", err)
+	}
+	if n := len(f.Requests()); n != 1 {
+		t.Fatalf("%d requests reached the server; only the last, valid one may", n)
+	}
+}
+
+// Every credential the process sends is registered, so a peer that reflects it cannot make the program print it.
+func TestCredentialsThatAreSentAreRedactedFromWhatComesBack(t *testing.T) {
+	f := fake(t)
+	f.Handle(func(w http.ResponseWriter, r *http.Request) { testutil.JSON(w, 200, map[string]any{"ok": 1}) })
+	const refresh, clientID = "REFRESH-reflect-0123456789", "client-reflect-0123456789"
+	if _, err := PostForm(context.Background(), config.RefreshURL, url.Values{"client_id": {clientID}, "refresh_token": {refresh}}, 5*time.Second, 1024); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := post(t, "{}"); err != nil {
+		t.Fatal(err)
+	}
+	e := wizerr.New(wizerr.HTTPError, "peer said: "+refresh+" "+clientID+" Bearer "+token)
+	if m := e.Error(); strings.Contains(m, refresh) || strings.Contains(m, clientID) || strings.Contains(m, token) || strings.Count(m, "[redacted]") != 3 {
+		t.Fatalf("%q", m)
+	}
+	d := wizerr.New(wizerr.HTTPError, "x").WithDetail("body", "echo "+refresh)
+	if strings.Contains(d.Detail["body"].(string), refresh) {
+		t.Fatal("the detail value is not redacted")
+	}
+}
+
+func TestReadBodyAllocatesTheAnnouncedLengthOnceAndStillReadsEverything(t *testing.T) {
+	body := strings.Repeat("abcdefgh", 1000)
+	for name, c := range map[string]struct {
+		length int64
+		body   string
+		want   string
+		err    error
+	}{
+		"unknown length":         {-1, body, body, nil},
+		"zero length":            {0, body, body, nil},
+		"exact":                  {int64(len(body)), body, body, nil},
+		"longer than announced":  {10, body, body, nil},
+		"shorter than announced": {int64(len(body)) + 5, body, "", io.ErrUnexpectedEOF},
+		"empty":                  {-1, "", "", nil},
+	} {
+		got, err := readBody(strings.NewReader(c.body), c.length)
+		if !errors.Is(err, c.err) || string(got) != c.want {
+			t.Errorf("%s: %d bytes, %v", name, len(got), err)
+		}
+	}
+	got, err := readBody(strings.NewReader(body), int64(len(body)))
+	if err != nil || cap(got) != len(body) {
+		t.Errorf("exact length: cap %d, len %d, %v", cap(got), len(got), err)
+	}
+}
+
+func TestALargeBodyWithAContentLengthArrivesWhole(t *testing.T) {
+	testutil.NewHome(t)
+	testutil.Default.Reset()
+	t.Cleanup(testutil.Default.Reset)
+	body := strings.Repeat("0123456789abcdef", 1<<18) // 4 MiB
+	for _, announce := range []bool{true, false} {
+		testutil.Default.Handle(func(w http.ResponseWriter, r *http.Request) {
+			if announce {
+				w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+			}
+			_, _ = w.Write([]byte(body))
+		})
+		r, err := PostJSON(context.Background(), goodURL, token, []byte("{}"), 30*time.Second, config.MaxResponseBytes)
+		if err != nil || string(r.Body) != body {
+			t.Fatalf("announce=%v: %v (%d bytes)", announce, err, len(r.Body))
+		}
+	}
+}
+
+// Whatever length the response announces, readBody returns the same bytes io.ReadAll would, except that a body shorter than the
+// announced length is an error (net/http reports it as an unexpected EOF too).
+func FuzzReadBody(f *testing.F) {
+	f.Add([]byte("hello"), int64(5))
+	f.Add([]byte("hello"), int64(2))
+	f.Add([]byte("hello"), int64(9))
+	f.Add([]byte(""), int64(-1))
+	f.Add([]byte("x"), int64(0))
+	f.Fuzz(func(t *testing.T, body []byte, length int64) {
+		if length > 1<<16 { // the caller has checked the length against the size cap
+			length %= 1 << 16
+		}
+		got, err := readBody(strings.NewReader(string(body)), length)
+		switch {
+		case length > int64(len(body)):
+			if err == nil {
+				t.Fatalf("body %d bytes, announced %d: no error", len(body), length)
+			}
+		case err != nil || string(got) != string(body):
+			t.Fatalf("body %d bytes, announced %d: got %d bytes, %v", len(body), length, len(got), err)
+		}
+	})
 }
